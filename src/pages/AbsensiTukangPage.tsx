@@ -1,0 +1,884 @@
+// ============================================================
+// PropFS — Absensi Tukang lintas proyek
+//
+// Tukang tidak menetap di satu proyek: hari ini di ruko, besok di
+// perumahan, lusa setengah hari di dua tempat. Selama absensi dicatat PER
+// PROYEK, setiap pindah berarti mendaftarkan orangnya lagi di buku proyek
+// lain — dan rekap seorang tukang tersebar di banyak buku.
+//
+// Di sini: SATU daftar tukang untuk seluruh perusahaan, dan setiap hari
+// cukup memilih di proyek mana masing-masing bekerja. Catatannya tetap masuk
+// ke laporan harian proyek itu, jadi rekap per proyek, laporan harian, dan
+// kalender progres yang sudah ada membaca data yang sama.
+// ============================================================
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  ArrowLeft, Users, CalendarDays, BarChart3, UserCog, Loader2, RefreshCw, ChevronLeft,
+  ChevronRight, Copy, CheckCheck, Plus, X, Search, AlertTriangle, CheckCircle2, FileSpreadsheet,
+  Pencil, Merge, ChevronDown,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/store/authStore'
+import { teamApi, roleSaatIni, getWorkspaceOwner, type Workspace } from '@/lib/teamApi'
+import { can } from '@/lib/teamRoles'
+import { tanggalHariIni } from '@/lib/leads'
+import { STATUS_HADIR, bulat, type StatusHadir } from '@/lib/absensiPekerja'
+import { bacaAngkaRupiah, tampilRupiah } from '@/lib/isianRupiah'
+import { simpanXlsx } from '@/lib/unduhBerkas'
+import { absensiTukangApi, type DataTukang } from '@/lib/absensiTukangApi'
+import {
+  isianAwal, sudahTercatat, salinHariSebelumnya, tambahProyekKedua, susunKiriman, ringkasIsian,
+  kalimatRingkas, rekapPeriode, rentangPeriode, geserPeriode, calonGanda, tukangAktif,
+  type Tukang, type ProyekAbsen, type CatatanAbsen, type IsianHarian, type JenisPeriode, type RekapTukang,
+} from '@/lib/absensiTukang'
+
+type Tab = 'absen' | 'rekap' | 'tukang'
+
+const pesanGalat = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const rp = (n: number | null | undefined) => (n == null ? '—' : `Rp ${Math.round(n).toLocaleString('id-ID')}`)
+const rpRingkas = (n: number) => (!n ? '—' : n >= 1_000_000
+  ? `Rp ${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 2 })} jt`
+  : `Rp ${Math.round(n / 1000).toLocaleString('id-ID')} rb`)
+
+/** Geser tanggal YYYY-MM-DD sekian hari, tanpa bergeser zona waktu. */
+function geserHari(tanggal: string, hari: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(tanggal)
+  if (!m) return tanggal
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + hari)).toISOString().slice(0, 10)
+}
+
+function labelTanggal(t: string, panjang = false): string {
+  const d = new Date(`${t}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return t
+  return d.toLocaleDateString('id-ID', panjang
+    ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+    : { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+function labelPeriode(jenis: JenisPeriode, dari: string, sampai: string): string {
+  if (jenis === 'bulan') {
+    return new Date(`${dari}T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+  }
+  const a = new Date(`${dari}T00:00:00`), b = new Date(`${sampai}T00:00:00`)
+  const kiri = a.toLocaleDateString('id-ID', { day: 'numeric', ...(a.getMonth() !== b.getMonth() ? { month: 'short' } : {}) })
+  return `${kiri} – ${b.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}`
+}
+
+export default function AbsensiTukangPage() {
+  const navigate = useNavigate()
+  const profile = useAuthStore(s => s.profile)
+  const user = useAuthStore(s => s.user)
+
+  const [tab, setTab] = useState<Tab>('absen')
+  const [tukang, setTukang] = useState<Tukang[]>([])
+  const [proyek, setProyek] = useState<ProyekAbsen[]>([])
+  const [memuat, setMemuat] = useState(true)
+  const [galat, setGalat] = useState('')
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [peranSiap, setPeranSiap] = useState(!getWorkspaceOwner())
+
+  const muat = useCallback(async () => {
+    setMemuat(true)
+    try {
+      const [t, p] = await Promise.all([absensiTukangApi().listTukang(), absensiTukangApi().listProyek()])
+      setTukang(t); setProyek(p); setGalat('')
+    } catch (e) {
+      setGalat(pesanGalat(e))
+    } finally { setMemuat(false) }
+  }, [])
+  useEffect(() => { void muat() }, [muat])
+
+  useEffect(() => {
+    if (!getWorkspaceOwner()) return
+    teamApi().myWorkspaces().then(setWorkspaces).catch(() => { /* server tetap menjaga */ })
+      .finally(() => setPeranSiap(true))
+  }, [])
+
+  const peran = roleSaatIni(workspaces)
+  // Sebelum peran diketahui, tombolnya tetap tersedia: server yang menjaga.
+  const bolehTulis = !peranSiap || can(peran, 'lapangan', 'tulis')
+  const bolehGabung = !peranSiap || ['pemilik', 'manajemen', 'pm'].includes(peran)
+  const pelaporAwal = (profile?.full_name ?? '').trim() || (user?.email ?? '').split('@')[0]
+
+  const muatTukang = useCallback(async () => {
+    try { setTukang(await absensiTukangApi().listTukang()) } catch (e) { setGalat(pesanGalat(e)) }
+  }, [])
+
+  return (
+    <div className="min-h-screen bg-slate-100 pb-6">
+      <div className="bg-navy text-white px-4 py-4">
+        <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-white/80 text-xs mb-2">
+          <ArrowLeft className="w-3.5 h-3.5" /> Kembali
+        </button>
+        <div className="flex items-center gap-2">
+          <Users className="w-5 h-5 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-bold text-sm">Absensi Tukang</p>
+            <p className="text-white/70 text-[11px]">Satu daftar tukang untuk semua proyek — pilih lokasi kerjanya tiap hari</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto p-3 space-y-3">
+        <div className="bg-white rounded-2xl border border-border grid grid-cols-3 overflow-hidden">
+          {([['absen', 'Absen Harian', CalendarDays], ['rekap', 'Rekap', BarChart3], ['tukang', 'Data Tukang', UserCog]] as const)
+            .map(([key, label, Ikon]) => (
+              <button key={key} data-tab={key} onClick={() => setTab(key)}
+                className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-bold transition-colors ${
+                  tab === key ? 'text-navy border-b-2 border-navy bg-navy/5' : 'text-muted-foreground'}`}>
+                <Ikon className="w-4 h-4" />
+                {label}
+              </button>
+            ))}
+        </div>
+
+        {memuat ? (
+          <div className="p-10 flex justify-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>
+        ) : galat ? (
+          <div data-galat className="bg-white rounded-2xl border border-rose-200 p-4 space-y-3">
+            <p className="text-xs text-rose-800 leading-relaxed break-words">{galat}</p>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void muat()}>
+              <RefreshCw className="w-3.5 h-3.5" /> Coba lagi
+            </Button>
+          </div>
+        ) : tab === 'absen' ? (
+          <TabAbsen tukang={tukang} proyek={proyek} bolehTulis={bolehTulis} pelaporAwal={pelaporAwal}
+            keDataTukang={() => setTab('tukang')} onTukangBaru={t => setTukang(d => [...d, t])} />
+        ) : tab === 'rekap' ? (
+          <TabRekap tukang={tukang} proyek={proyek} />
+        ) : (
+          <TabTukang tukang={tukang} bolehTulis={bolehTulis} bolehGabung={bolehGabung}
+            onUbah={muatTukang} onTukangBaru={t => setTukang(d => [...d, t])} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Absen harian ────────────────────────────────────────────────────────────
+
+function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTukangBaru }: {
+  tukang: Tukang[]; proyek: ProyekAbsen[]; bolehTulis: boolean; pelaporAwal: string
+  keDataTukang: () => void; onTukangBaru: (t: Tukang) => void
+}) {
+  const hariIni = tanggalHariIni()
+  const [tanggal, setTanggal] = useState(hariIni)
+  const [catatan, setCatatan] = useState<CatatanAbsen[]>([])
+  const [isian, setIsian] = useState<IsianHarian[]>([])
+  const [memuat, setMemuat] = useState(true)
+  const [galat, setGalat] = useState('')
+  const [info, setInfo] = useState('')
+  const [berhasil, setBerhasil] = useState('')
+  const [menyimpan, setMenyimpan] = useState(false)
+  const [diubah, setDiubah] = useState(false)
+  const [cari, setCari] = useState('')
+  const [belumSaja, setBelumSaja] = useState(false)
+  const [pelapor, setPelapor] = useState(pelaporAwal)
+  const [tambah, setTambah] = useState(false)
+
+  const tukangRef = useRef(tukang)
+  tukangRef.current = tukang
+  const proyekRef = useRef(proyek)
+  proyekRef.current = proyek
+
+  const muat = useCallback(async (tgl: string) => {
+    setMemuat(true); setGalat(''); setInfo('')
+    try {
+      // Dua minggu ke belakang: cukup untuk usulan proyek terakhir & salin kemarin.
+      const c = await absensiTukangApi().catatan(geserHari(tgl, -14), tgl)
+      setCatatan(c)
+      setIsian(isianAwal(tukangRef.current, c, tgl, proyekRef.current))
+      setDiubah(false)
+    } catch (e) {
+      setGalat(pesanGalat(e)); setIsian([])
+    } finally { setMemuat(false) }
+  }, [])
+  useEffect(() => { void muat(tanggal) }, [tanggal, muat])
+
+  // Tukang yang baru ditambahkan langsung muncul — tanpa membuang isian yang belum disimpan.
+  useEffect(() => {
+    setIsian(lama => {
+      if (memuat) return lama
+      const ada = new Set(lama.map(r => r.pekerja))
+      const baru = tukangAktif(tukang).filter(t => !ada.has(t.id))
+      return baru.length ? [...lama, ...isianAwal(baru, catatan, tanggal, proyek)] : lama
+    })
+  }, [tukang]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nama = useMemo(() => new Map(tukang.map(t => [t.id, t])), [tukang])
+  const ringkas = useMemo(() => ringkasIsian(isian, proyek), [isian, proyek])
+  const tercatat = useMemo(() => sudahTercatat(catatan, tanggal), [catatan, tanggal])
+
+  // Menyunting satu baris seorang tukang mengambil alih SELURUH harinya:
+  // semua barisnya ikut dikirim, supaya tidak tersisa setengah di laporan
+  // mandor dan setengah di sini — yang terbaca 1½ hari.
+  const ambilAlih = (d: IsianHarian[], pekerja: string) =>
+    d.map(r => (r.pekerja === pekerja && r.dariMandor ? { ...r, dariMandor: false } : r))
+  const ganti = (kunci: string, patch: Partial<IsianHarian>) => {
+    setIsian(d => {
+      const pekerja = d.find(r => r.kunci === kunci)?.pekerja ?? ''
+      return ambilAlih(d.map(r => (r.kunci === kunci ? { ...r, ...patch } : r)), pekerja)
+    })
+    setDiubah(true); setBerhasil('')
+  }
+
+  const pindahTanggal = (t: string) => {
+    if (!t || t > hariIni) return
+    if (diubah && !window.confirm('Isian absensi belum disimpan. Tetap pindah tanggal?')) return
+    setBerhasil(''); setTanggal(t)
+  }
+
+  // Dikelompokkan per orang; baris seorang tukang selalu bersebelahan.
+  const kelompok = useMemo(() => {
+    const per = new Map<string, IsianHarian[]>()
+    for (const r of isian) per.set(r.pekerja, [...(per.get(r.pekerja) ?? []), r])
+    const q = cari.trim().toLowerCase()
+    return [...per.entries()].filter(([id, rs]) => {
+      const t = nama.get(id)
+      if (q && !`${t?.nama ?? ''} ${t?.peran ?? ''}`.toLowerCase().includes(q)) return false
+      if (belumSaja && rs.some(r => r.status)) return false
+      return true
+    })
+  }, [isian, cari, belumSaja, nama])
+
+  const simpan = async () => {
+    // Baris dari laporan mandor yang tidak disentuh tidak dikirim lagi:
+    // catatannya sudah ada di laporan proyeknya.
+    const k = susunKiriman(isian.filter(r => !r.dariMandor), tercatat, id => nama.get(id)?.nama ?? 'tukang ini')
+    if (!k.boleh) { setGalat(k.alasan); return }
+    setMenyimpan(true); setGalat('')
+    try {
+      const r = await absensiTukangApi().simpan(tanggal, pelapor.trim() || pelaporAwal, k.baris)
+      await muat(tanggal)
+      setBerhasil(r.tercatat
+        ? `Tersimpan: ${r.tukang} tukang di ${r.proyek} proyek. Sudah masuk ke laporan harian masing-masing proyek.`
+        : 'Tersimpan.')
+    } catch (e) {
+      setGalat(pesanGalat(e))
+    } finally { setMenyimpan(false) }
+  }
+
+  if (!proyek.length) {
+    return (
+      <div className="bg-white rounded-2xl border border-border p-4 text-xs text-muted-foreground leading-relaxed">
+        Belum ada buku laporan proyek. Absensi disimpan di laporan harian proyek, jadi buat dulu buku
+        laporannya di menu <b>Laporan Lapangan</b>.
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <button aria-label="Hari sebelumnya" onClick={() => pindahTanggal(geserHari(tanggal, -1))}
+            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <label className="flex-1 min-w-0">
+            <span className="sr-only">Tanggal absensi</span>
+            <input data-tanggal type="date" value={tanggal} max={hariIni}
+              onChange={e => pindahTanggal(e.target.value)}
+              className="w-full h-9 rounded-xl border border-border bg-white px-2 text-sm font-semibold text-navy text-center" />
+          </label>
+          <button aria-label="Hari berikutnya" disabled={tanggal >= hariIni}
+            onClick={() => pindahTanggal(geserHari(tanggal, 1))}
+            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy disabled:opacity-30">
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <p className="text-[11px] text-center text-muted-foreground">
+          {labelTanggal(tanggal, true)}{tanggal === hariIni ? ' · hari ini' : ''}
+        </p>
+        <p data-ringkas className="text-xs font-semibold text-navy text-center">{kalimatRingkas(ringkas)}</p>
+        {ringkas.perProyek.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 justify-center">
+            {ringkas.perProyek.map(p => (
+              <span key={p.log_id} className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                {p.nama} · {p.tukang} tukang
+              </span>
+            ))}
+          </div>
+        )}
+        {bolehTulis && (
+          <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <Button size="sm" variant="outline" className="h-8 text-[11px] gap-1.5" disabled={memuat}
+              onClick={() => {
+                const s = salinHariSebelumnya(isian, catatan, tanggal)
+                if (!s.dari) { setInfo('Tidak ada absensi 7 hari terakhir untuk disalin.'); return }
+                setIsian(s.isian); setDiubah(true)
+                setInfo(`Penempatan disalin dari ${labelTanggal(s.dari)}. Ubah yang pindah, lalu simpan.`)
+              }}>
+              <Copy className="w-3.5 h-3.5" /> Salin hari kemarin
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 text-[11px] gap-1.5" disabled={memuat}
+              onClick={() => {
+                const tampil = new Set(kelompok.map(([id]) => id))
+                const kena = isian.filter(r => tampil.has(r.pekerja) && !r.status && r.log_id).map(r => r.kunci)
+                if (!kena.length) {
+                  setInfo('Tidak ada yang bisa ditandai: yang belum diabsen belum punya proyek. Pilih proyeknya dulu.')
+                  return
+                }
+                setIsian(isian.map(r => (kena.includes(r.kunci) ? { ...r, status: 'hadir' as StatusHadir } : r)))
+                setDiubah(true); setBerhasil('')
+                setInfo(`${kena.length} tukang ditandai hadir di proyek yang terpilih. Periksa, lalu simpan.`)
+              }}>
+              <CheckCheck className="w-3.5 h-3.5" /> Hadir semua
+            </Button>
+          </div>
+        )}
+        {info && <p className="text-[11px] text-blue-900 bg-blue-50 border border-blue-200 rounded-lg p-2">{info}</p>}
+      </div>
+
+      {tukangAktif(tukang).length > 6 && (
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari tukang…"
+              className="w-full h-9 rounded-xl border border-border bg-white pl-8 pr-2 text-xs" />
+          </div>
+          <button onClick={() => setBelumSaja(v => !v)}
+            className={`h-9 px-3 rounded-xl border text-[11px] font-semibold ${
+              belumSaja ? 'bg-navy text-white border-navy' : 'bg-white text-navy border-border'}`}>
+            Belum diabsen
+          </button>
+        </div>
+      )}
+
+      {memuat ? (
+        <div className="p-8 flex justify-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>
+      ) : !tukangAktif(tukang).length ? (
+        <div className="bg-white rounded-2xl border border-border p-4 text-center space-y-2">
+          <p className="text-xs text-muted-foreground">Belum ada tukang di daftar perusahaan.</p>
+          <Button size="sm" onClick={keDataTukang} className="gap-1.5"><Plus className="w-3.5 h-3.5" /> Tambah tukang</Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {kelompok.map(([id, rs]) => (
+            <KartuAbsen key={id} tukang={nama.get(id)} baris={rs} proyek={proyek} bolehTulis={bolehTulis}
+              onGanti={ganti}
+              onProyekKedua={k => { setIsian(d => ambilAlih(tambahProyekKedua(d, k), id)); setDiubah(true) }}
+              onHapusBaris={k => { setIsian(d => ambilAlih(d.filter(r => r.kunci !== k), id)); setDiubah(true) }} />
+          ))}
+          {!kelompok.length && <p className="text-center text-xs text-muted-foreground py-4">Tidak ada yang cocok.</p>}
+        </div>
+      )}
+
+      {bolehTulis && !memuat && (
+        tambah ? (
+          <FormTukang judul="Tukang baru" onBatal={() => setTambah(false)}
+            onSimpan={async d => {
+              const t = await absensiTukangApi().tambahTukang(d)
+              onTukangBaru(t); setTambah(false)
+            }} />
+        ) : (
+          <button data-tambah-tukang onClick={() => setTambah(true)}
+            className="w-full h-10 rounded-2xl border border-dashed border-navy/40 text-navy text-xs font-semibold flex items-center justify-center gap-1.5 bg-white/60">
+            <Plus className="w-3.5 h-3.5" /> Tukang baru hari ini
+          </button>
+        )
+      )}
+
+      {bolehTulis && !memuat && tukangAktif(tukang).length > 0 && (
+        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 z-40 bg-white rounded-2xl border border-border p-3 shadow-lg space-y-2">
+          {galat && <p data-galat-absen className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
+          {berhasil && (
+            <p data-berhasil className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg p-2 flex gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px" /> {berhasil}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <input value={pelapor} onChange={e => setPelapor(e.target.value)} aria-label="Dicatat oleh"
+              placeholder="Dicatat oleh" className="h-10 w-28 shrink-0 rounded-xl border border-border px-2 text-[11px]" />
+            <Button data-simpan className="flex-1 h-10 gap-1.5" disabled={menyimpan} onClick={() => void simpan()}>
+              {menyimpan ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              {menyimpan ? 'Menyimpan…' : diubah ? 'Simpan absensi' : 'Simpan'}
+            </Button>
+          </div>
+        </div>
+      )}
+      {!bolehTulis && (
+        <p className="text-[11px] text-muted-foreground px-1">Peran Anda hanya bisa melihat. Absensi diisi oleh pengawas, PM, atau manajemen.</p>
+      )}
+    </div>
+  )
+}
+
+function KartuAbsen({ tukang, baris, proyek, bolehTulis, onGanti, onProyekKedua, onHapusBaris }: {
+  tukang: Tukang | undefined; baris: IsianHarian[]; proyek: ProyekAbsen[]; bolehTulis: boolean
+  onGanti: (kunci: string, patch: Partial<IsianHarian>) => void
+  onProyekKedua: (kunci: string) => void; onHapusBaris: (kunci: string) => void
+}) {
+  const terisi = baris.some(r => r.status)
+  return (
+    <div data-kartu-tukang className={`bg-white rounded-2xl border p-3 space-y-2 ${terisi ? 'border-emerald-200' : 'border-border'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-navy truncate">{tukang?.nama ?? 'Tukang'}</p>
+          {tukang?.peran && <p className="text-[10px] text-muted-foreground truncate">{tukang.peran}</p>}
+        </div>
+        {baris.some(r => r.dariMandor) && (
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+            dari laporan mandor
+          </span>
+        )}
+      </div>
+      {baris.map((r, i) => (
+        <div key={r.kunci} className={`space-y-1.5 ${i > 0 ? 'pt-2 border-t border-dashed border-border' : ''}`}>
+          <div className="flex items-center gap-1.5">
+            <select data-pilih-proyek value={r.log_id} disabled={!bolehTulis}
+              onChange={e => onGanti(r.kunci, { log_id: e.target.value })}
+              className={`flex-1 min-w-0 h-9 rounded-xl border bg-white px-2 text-xs font-semibold ${
+                r.log_id ? 'text-navy border-border' : 'text-muted-foreground border-amber-300'}`}>
+              <option value="">— Pilih proyek —</option>
+              {proyek.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+            </select>
+            {i > 0 && bolehTulis && (
+              <button aria-label="Hapus proyek kedua" onClick={() => onHapusBaris(r.kunci)}
+                className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-4 gap-1">
+            {STATUS_HADIR.map(s => (
+              <button key={s.key} data-status={s.key} disabled={!bolehTulis}
+                onClick={() => onGanti(r.kunci, { status: r.status === s.key ? '' : s.key, lembur: r.status === s.key ? 0 : r.lembur })}
+                className={`h-8 rounded-lg border text-[11px] font-bold transition-colors ${
+                  r.status === s.key ? s.tone : 'bg-white text-slate-600 border-border'}`}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+          {(r.status === 'hadir' || r.status === 'setengah') && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-muted-foreground">Lembur</span>
+              <div className="flex items-center gap-1">
+                <button aria-label="Kurangi lembur" disabled={!bolehTulis || r.lembur <= 0}
+                  onClick={() => onGanti(r.kunci, { lembur: Math.max(0, r.lembur - 1) })}
+                  className="h-7 w-7 rounded-lg border border-border text-navy disabled:opacity-30">−</button>
+                <span className="w-12 text-center text-xs font-semibold text-navy">{r.lembur} jam</span>
+                <button aria-label="Tambah lembur" disabled={!bolehTulis || r.lembur >= 12}
+                  onClick={() => onGanti(r.kunci, { lembur: Math.min(12, r.lembur + 1) })}
+                  className="h-7 w-7 rounded-lg border border-border text-navy disabled:opacity-30">+</button>
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+      {bolehTulis && baris.length === 1 && proyek.length > 1 && baris[0].status !== 'izin' && baris[0].status !== 'alpa' && (
+        <button data-proyek-kedua onClick={() => onProyekKedua(baris[0].kunci)}
+          className="text-[10px] font-semibold text-navy/80 flex items-center gap-1">
+          <Plus className="w-3 h-3" /> Hari ini juga di proyek lain (½ hari)
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ── Rekap ───────────────────────────────────────────────────────────────────
+
+function TabRekap({ tukang, proyek }: { tukang: Tukang[]; proyek: ProyekAbsen[] }) {
+  const [jenis, setJenis] = useState<JenisPeriode>('minggu')
+  const [dari, setDari] = useState(() => rentangPeriode('minggu', tanggalHariIni()).dari)
+  const [catatan, setCatatan] = useState<CatatanAbsen[]>([])
+  const [memuat, setMemuat] = useState(true)
+  const [galat, setGalat] = useState('')
+  const [filter, setFilter] = useState('')
+  const [buka, setBuka] = useState<string | null>(null)
+
+  const rentang = rentangPeriode(jenis, dari)
+  useEffect(() => {
+    let batal = false
+    setMemuat(true); setGalat('')
+    absensiTukangApi().catatan(rentang.dari, rentang.sampai)
+      .then(c => { if (!batal) setCatatan(c) })
+      .catch(e => { if (!batal) { setGalat(pesanGalat(e)); setCatatan([]) } })
+      .finally(() => { if (!batal) setMemuat(false) })
+    return () => { batal = true }
+  }, [rentang.dari, rentang.sampai])
+
+  const r = useMemo(() => rekapPeriode(catatan, tukang, rentang.dari, rentang.sampai),
+    [catatan, tukang, rentang.dari, rentang.sampai])
+
+  // Dengan filter proyek: yang tampil hanya bagian tukang di proyek itu —
+  // dasar membebankan upahnya ke biaya proyek.
+  const daftar = useMemo(() => r.tukang
+    .map(t => {
+      if (!filter) return { t, hok: t.hok, upah: t.upah }
+      const p = t.perProyek.find(x => x.log_id === filter)
+      return p ? { t, hok: p.hok, upah: p.upah } : null
+    })
+    .filter((x): x is { t: RekapTukang; hok: number; upah: number | null } => !!x && (x.hok > 0 || !filter)),
+  [r, filter])
+  const pf = filter ? r.proyek.find(p => p.log_id === filter) : null
+  const totalHok = pf ? pf.hok : r.totalHok
+  const totalUpah = pf ? pf.upah : r.totalUpah
+
+  const unduh = async () => {
+    const xlsx = await import('xlsx')
+    const wb = xlsx.utils.book_new()
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(r.tukang.map(t => ({
+      Nama: t.nama, Peran: t.peran, Jenis: t.jenis === 'borongan' ? 'Borongan' : 'Harian',
+      'Upah harian': t.jenis === 'borongan' ? '' : t.upahHarian, 'Hari kerja': t.hok,
+      Hadir: t.hadir, '½ hari': t.setengah, Izin: t.izin, Alpa: t.alpa, 'Lembur (jam)': t.jamLembur,
+      Upah: t.upah ?? '', Proyek: t.perProyek.map(p => `${p.nama} ${bulat(p.hok)}`).join('; '),
+      Catatan: [t.belumTerdaftar ? 'belum terdaftar' : '', t.hariGanda ? `${t.hariGanda} hari tercatat ganda` : ''].filter(Boolean).join(', '),
+    }))), 'Per Tukang')
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(r.proyek.map(p => ({
+      Proyek: p.nama, Tukang: p.tukang, 'Hari kerja': p.hok, Upah: p.upah,
+    }))), 'Per Proyek')
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.json_to_sheet(r.tukang.flatMap(t => t.hari.flatMap(h =>
+      h.proyek.map(p => ({
+        Tanggal: h.tanggal, Nama: t.nama, Proyek: p.nama,
+        Status: STATUS_HADIR.find(s => s.key === p.status)?.label ?? p.status, 'Hari kerja': p.hok,
+        Catatan: h.ganda ? 'tercatat di lebih dari 1 hari kerja' : '',
+      }))))
+      .sort((a, b) => a.Tanggal.localeCompare(b.Tanggal) || a.Nama.localeCompare(b.Nama, 'id-ID'))), 'Harian')
+    await simpanXlsx(xlsx.write(wb, { bookType: 'xlsx', type: 'array' }),
+      `Absensi_Tukang_${rentang.dari}_sd_${rentang.sampai}.xlsx`)
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
+        <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
+          {(['minggu', 'bulan'] as const).map(j => (
+            <button key={j} data-periode={j}
+              onClick={() => { setJenis(j); setDari(rentangPeriode(j, rentang.dari).dari) }}
+              className={`h-8 rounded-lg text-[11px] font-bold ${jenis === j ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+              {j === 'minggu' ? 'Per Minggu' : 'Per Bulan'}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <button aria-label="Periode sebelumnya" onClick={() => setDari(geserPeriode(jenis, rentang.dari, -1))}
+            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <p data-label-periode className="flex-1 text-center text-sm font-bold text-navy">{labelPeriode(jenis, rentang.dari, rentang.sampai)}</p>
+          <button aria-label="Periode berikutnya" disabled={rentang.sampai >= tanggalHariIni()}
+            onClick={() => setDari(geserPeriode(jenis, rentang.dari, 1))}
+            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy disabled:opacity-30">
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        <select data-filter-proyek value={filter} onChange={e => setFilter(e.target.value)}
+          className="w-full h-9 rounded-xl border border-border bg-white px-2 text-xs font-semibold text-navy">
+          <option value="">Semua proyek</option>
+          {proyek.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
+        </select>
+      </div>
+
+      {memuat ? (
+        <div className="p-8 flex justify-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>
+      ) : galat ? (
+        <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-3 break-words">{galat}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            <Angka label="Tukang" nilai={String(daftar.length)} />
+            <Angka label="Hari kerja" nilai={bulat(totalHok)} />
+            <Angka label="Upah" nilai={rpRingkas(totalUpah)} />
+          </div>
+
+          {r.hariGanda > 0 && (
+            <p data-peringatan-ganda className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex gap-1.5 leading-relaxed">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+              <span>{r.hariGanda} hari tercatat lebih dari 1 hari kerja (biasanya mandor dan kantor sama-sama
+                mencatat di proyek berbeda). Dihitung 1 hari, dibagi rata — periksa yang bertanda <b>ganda</b>.</span>
+            </p>
+          )}
+          {r.upahBelumDiisi > 0 && (
+            <p className="text-[11px] text-blue-900 bg-blue-50 border border-blue-200 rounded-xl p-2.5 leading-relaxed">
+              {r.upahBelumDiisi} tukang belum ada upah hariannya, jadi upahnya belum ikut dihitung. Isi di tab <b>Data Tukang</b>.
+            </p>
+          )}
+
+          {!filter && r.proyek.length > 0 && (
+            <div className="bg-white rounded-2xl border border-border p-3 space-y-1.5">
+              <p className="text-[11px] font-bold text-navy">Per proyek</p>
+              {r.proyek.map(p => (
+                <button key={p.log_id} onClick={() => setFilter(p.log_id)}
+                  className="w-full flex items-center justify-between gap-2 py-1.5 border-b border-border last:border-0 text-left">
+                  <span className="text-xs text-navy truncate">{p.nama}</span>
+                  <span className="text-[11px] text-muted-foreground shrink-0">
+                    {p.tukang} tukang · {bulat(p.hok)} hari · <b className="text-navy">{rp(p.upah)}</b>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {daftar.map(({ t, hok, upah }) => (
+              <div key={t.kunci} data-rekap-tukang className="bg-white rounded-2xl border border-border p-3 space-y-1.5">
+                <button className="w-full flex items-start justify-between gap-2 text-left"
+                  onClick={() => setBuka(b => (b === t.kunci ? null : t.kunci))}>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-navy truncate">{t.nama}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {[t.peran, t.jenis === 'borongan' ? 'borongan' : t.upahHarian ? `${rp(t.upahHarian)}/hari` : 'upah belum diisi']
+                        .filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-sm font-bold text-navy">{bulat(hok)} hari</p>
+                    <p className="text-[11px] text-muted-foreground">{t.jenis === 'borongan' ? 'borongan' : rp(upah)}</p>
+                  </div>
+                </button>
+                <div className="flex flex-wrap gap-1">
+                  {t.perProyek.map(p => (
+                    <span key={p.log_id} className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                      filter && p.log_id !== filter ? 'bg-slate-50 text-slate-400 border-slate-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+                      {p.nama} {bulat(p.hok)}
+                    </span>
+                  ))}
+                  {t.belumTerdaftar && <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">belum terdaftar</span>}
+                  {t.hariGanda > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">ganda {t.hariGanda}×</span>}
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  {[t.hadir && `${t.hadir} hadir`, t.setengah && `${t.setengah} ½ hari`, t.izin && `${t.izin} izin`,
+                    t.alpa && `${t.alpa} alpa`, t.jamLembur && `lembur ${bulat(t.jamLembur)} jam`].filter(Boolean).join(' · ')}
+                </p>
+                {buka === t.kunci && (
+                  <div data-riwayat className="pt-1.5 border-t border-border space-y-1">
+                    {t.hari.map(h => (
+                      <div key={h.tanggal} className="flex items-start justify-between gap-2 text-[11px]">
+                        <span className="text-muted-foreground shrink-0 w-24">{labelTanggal(h.tanggal)}</span>
+                        <span className="flex-1 text-right text-navy">
+                          {h.proyek.map(p => `${p.nama} (${STATUS_HADIR.find(s => s.key === p.status)?.label ?? p.status})`).join(' + ')}
+                          {h.ganda && <b className="text-amber-700"> · ganda</b>}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {!daftar.length && <p className="text-center text-xs text-muted-foreground py-6">Belum ada absensi di periode ini.</p>}
+          </div>
+
+          {r.tukang.length > 0 && (
+            <Button variant="outline" className="w-full gap-1.5" onClick={() => void unduh()}>
+              <FileSpreadsheet className="w-4 h-4" /> Unduh Excel
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function Angka({ label, nilai }: { label: string; nilai: string }) {
+  return (
+    <div className="bg-white rounded-2xl border border-border p-2.5 text-center">
+      <p className="text-[10px] text-muted-foreground">{label}</p>
+      <p className="text-sm font-bold text-navy truncate">{nilai}</p>
+    </div>
+  )
+}
+
+// ── Data tukang ─────────────────────────────────────────────────────────────
+
+function TabTukang({ tukang, bolehTulis, bolehGabung, onUbah, onTukangBaru }: {
+  tukang: Tukang[]; bolehTulis: boolean; bolehGabung: boolean
+  onUbah: () => Promise<void>; onTukangBaru: (t: Tukang) => void
+}) {
+  const [tambah, setTambah] = useState(false)
+  const [sunting, setSunting] = useState<string | null>(null)
+  const [cari, setCari] = useState('')
+  const [lihatNonaktif, setLihatNonaktif] = useState(false)
+  const [galat, setGalat] = useState('')
+  const [sibuk, setSibuk] = useState('')
+
+  const q = cari.trim().toLowerCase()
+  const cocok = (t: Tukang) => !q || `${t.nama} ${t.peran} ${t.no_hp}`.toLowerCase().includes(q)
+  const aktif = tukangAktif(tukang).filter(cocok)
+  const nonaktif = tukang.filter(t => !t.aktif && !t.digabung_ke && cocok(t))
+  const ganda = useMemo(() => calonGanda(tukang.filter(t => t.aktif)), [tukang])
+
+  const jalankan = async (kunci: string, f: () => Promise<unknown>) => {
+    setSibuk(kunci); setGalat('')
+    try { await f(); await onUbah() } catch (e) { setGalat(pesanGalat(e)) } finally { setSibuk('') }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-muted-foreground px-1 leading-relaxed">
+        Satu data per orang untuk seluruh perusahaan. Upah dan peran yang diubah di sini ikut berlaku di semua proyek.
+      </p>
+
+      {ganda.length > 0 && bolehGabung && (
+        <div data-calon-ganda className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+          <p className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+            <Merge className="w-3.5 h-3.5" /> Mungkin orang yang sama
+          </p>
+          {ganda.map(g => (
+            <div key={g.map(t => t.id).join()} className="bg-white rounded-xl border border-amber-200 p-2 space-y-1.5">
+              <p className="text-xs text-navy">{g.map(t => t.nama).join(' · ')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {g.map(utama => (
+                  <Button key={utama.id} size="sm" variant="outline" className="h-7 text-[10px]"
+                    disabled={!!sibuk}
+                    onClick={() => {
+                      const lain = g.filter(t => t.id !== utama.id)
+                      if (!window.confirm(`Gabungkan ${lain.map(t => t.nama).join(', ')} ke "${utama.nama}"?\n\nRiwayat absensinya tetap ada dan dihitung sebagai ${utama.nama}.`)) return
+                      void jalankan(`g-${utama.id}`, () => absensiTukangApi().gabung(utama.id, lain.map(t => t.id)))
+                    }}>
+                    {sibuk === `g-${utama.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : `Pakai "${utama.nama}"`}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {galat && <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-2.5 break-words">{galat}</p>}
+
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari nama, peran, no. HP…"
+            className="w-full h-9 rounded-xl border border-border bg-white pl-8 pr-2 text-xs" />
+        </div>
+        {bolehTulis && !tambah && (
+          <Button size="sm" className="h-9 gap-1.5" onClick={() => setTambah(true)}><Plus className="w-3.5 h-3.5" /> Tambah</Button>
+        )}
+      </div>
+
+      {tambah && (
+        <FormTukang judul="Tukang baru" onBatal={() => setTambah(false)}
+          onSimpan={async d => { const t = await absensiTukangApi().tambahTukang(d); onTukangBaru(t); setTambah(false) }} />
+      )}
+
+      <div className="space-y-2">
+        {aktif.map(t => sunting === t.id ? (
+          <FormTukang key={t.id} judul={`Ubah ${t.nama}`} awal={t} onBatal={() => setSunting(null)}
+            onSimpan={async d => { await absensiTukangApi().ubahTukang(t.id, d); await onUbah(); setSunting(null) }} />
+        ) : (
+          <div key={t.id} data-baris-tukang className="bg-white rounded-2xl border border-border p-3 flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-navy truncate">{t.nama}</p>
+              <p className="text-[10px] text-muted-foreground truncate">
+                {[t.peran, t.jenis === 'borongan' ? 'Borongan' : t.upah_harian ? `${rp(t.upah_harian)}/hari` : 'Upah belum diisi', t.no_hp]
+                  .filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            {bolehTulis && (
+              <>
+                <button aria-label={`Ubah ${t.nama}`} onClick={() => setSunting(t.id)}
+                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-navy">
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button disabled={!!sibuk}
+                  onClick={() => {
+                    if (!window.confirm(`Nonaktifkan ${t.nama}? Ia tidak muncul lagi di absen harian. Riwayatnya tetap tersimpan.`)) return
+                    void jalankan(`n-${t.id}`, () => absensiTukangApi().ubahTukang(t.id, { aktif: false }))
+                  }}
+                  className="h-8 px-2 rounded-lg border border-border text-[10px] font-semibold text-muted-foreground">
+                  {sibuk === `n-${t.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Nonaktif'}
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+        {!aktif.length && <p className="text-center text-xs text-muted-foreground py-4">{q ? 'Tidak ada yang cocok.' : 'Belum ada tukang.'}</p>}
+      </div>
+
+      {nonaktif.length > 0 && (
+        <div className="space-y-2">
+          <button onClick={() => setLihatNonaktif(v => !v)} className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${lihatNonaktif ? 'rotate-180' : ''}`} />
+            Tidak aktif ({nonaktif.length})
+          </button>
+          {lihatNonaktif && nonaktif.map(t => (
+            <div key={t.id} className="bg-white/70 rounded-2xl border border-border p-3 flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-slate-500 truncate">{t.nama}</p>
+                {t.peran && <p className="text-[10px] text-muted-foreground truncate">{t.peran}</p>}
+              </div>
+              {bolehTulis && (
+                <button disabled={!!sibuk}
+                  onClick={() => void jalankan(`a-${t.id}`, () => absensiTukangApi().ubahTukang(t.id, { aktif: true }))}
+                  className="h-8 px-2 rounded-lg border border-border text-[10px] font-semibold text-navy">
+                  {sibuk === `a-${t.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Aktifkan'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const PERAN_UMUM = ['Mandor', 'Tukang batu', 'Tukang kayu', 'Tukang besi', 'Tukang cat', 'Tukang las', 'Listrik', 'Plumbing', 'Kenek']
+
+function FormTukang({ judul, awal, onSimpan, onBatal }: {
+  judul: string; awal?: Tukang; onSimpan: (d: DataTukang) => Promise<void>; onBatal: () => void
+}) {
+  const [nama, setNama] = useState(awal?.nama ?? '')
+  const [peran, setPeran] = useState(awal?.peran ?? '')
+  const [noHp, setNoHp] = useState(awal?.no_hp ?? '')
+  const [jenis, setJenis] = useState<'harian' | 'borongan'>(awal?.jenis ?? 'harian')
+  const [upah, setUpah] = useState(awal?.upah_harian ?? 0)
+  const [catatan, setCatatan] = useState(awal?.catatan ?? '')
+  const [sibuk, setSibuk] = useState(false)
+  const [galat, setGalat] = useState('')
+
+  const kirim = async () => {
+    if (nama.trim().length < 2) { setGalat('Nama minimal 2 huruf.'); return }
+    setSibuk(true); setGalat('')
+    try {
+      await onSimpan({
+        nama: nama.trim(), peran: peran.trim(), no_hp: noHp.trim(), jenis,
+        upah_harian: jenis === 'borongan' ? 0 : upah, catatan: catatan.trim(),
+      })
+    } catch (e) {
+      setGalat(pesanGalat(e))
+    } finally { setSibuk(false) }
+  }
+
+  return (
+    <div data-form-tukang className="bg-white rounded-2xl border border-navy/30 p-3 space-y-2">
+      <p className="text-xs font-bold text-navy">{judul}</p>
+      <input data-isi-nama value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama tukang"
+        className="w-full h-9 rounded-xl border border-border px-2.5 text-sm" autoFocus />
+      <div className="grid grid-cols-2 gap-2">
+        <input value={peran} onChange={e => setPeran(e.target.value)} placeholder="Peran" list="peran-tukang"
+          className="h-9 rounded-xl border border-border px-2.5 text-xs" />
+        <input value={noHp} onChange={e => setNoHp(e.target.value)} placeholder="No. HP (opsional)" inputMode="tel"
+          className="h-9 rounded-xl border border-border px-2.5 text-xs" />
+      </div>
+      <datalist id="peran-tukang">{PERAN_UMUM.map(p => <option key={p} value={p} />)}</datalist>
+      <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
+        {(['harian', 'borongan'] as const).map(j => (
+          <button key={j} onClick={() => setJenis(j)}
+            className={`h-8 rounded-lg text-[11px] font-bold ${jenis === j ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+            {j === 'harian' ? 'Harian' : 'Borongan'}
+          </button>
+        ))}
+      </div>
+      {jenis === 'harian' && (
+        <label className="flex items-center gap-2">
+          <span className="text-[11px] text-muted-foreground shrink-0">Upah / hari Rp</span>
+          <input data-isi-upah value={tampilRupiah(upah)} inputMode="numeric" placeholder="0"
+            onChange={e => setUpah(Math.min(10_000_000, bacaAngkaRupiah(e.target.value)))}
+            className="flex-1 min-w-0 h-9 rounded-xl border border-border px-2.5 text-sm text-right" />
+        </label>
+      )}
+      <input value={catatan} onChange={e => setCatatan(e.target.value)} placeholder="Catatan (opsional)"
+        className="w-full h-9 rounded-xl border border-border px-2.5 text-xs" />
+      {galat && <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
+      <div className="flex gap-2 justify-end">
+        <Button size="sm" variant="outline" onClick={onBatal} disabled={sibuk}>Batal</Button>
+        <Button data-simpan-tukang size="sm" onClick={() => void kirim()} disabled={sibuk} className="gap-1.5">
+          {sibuk && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Simpan
+        </Button>
+      </div>
+    </div>
+  )
+}

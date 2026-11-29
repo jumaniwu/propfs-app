@@ -121,6 +121,8 @@ export const MENU_KE_MODUL: Record<string, Modul> = {
   // mengisinya — memisahkannya akan membuat pengawas bisa membuka layar isian
   // yang datanya tidak boleh ia lihat.
   isi_lapangan: 'lapangan',
+  // Absensi tukang lintas proyek: menulis ke laporan harian proyek — modul yang sama.
+  absensi_tukang: 'lapangan',
   material_lapangan: 'material',
   procurement: 'procurement',
   feasibility: 'studi',
