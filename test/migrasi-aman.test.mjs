@@ -40,6 +40,7 @@ const abaikan = new RegExp([
   'on\\s+conflict[\\s\\S]{0,240}?do\\s*$',        // upsert: … do update set
   '\\bfor\\s*$',                                   // policy: create policy … for update
   '\\b(before|after|instead\\s+of)\\b[\\w\\s]{0,60}$', // trigger: after insert or update or delete on …
+  '\\b(grant|revoke)\\b[\\w\\s,]{0,80}$',               // hak akses: grant select, insert, update on …
 ].join('|'), 'i')
 
 /** Satu pelanggaran = pernyataan DML tanpa WHERE. Dipakai juga oleh uji-diri. */
@@ -92,10 +93,12 @@ assert(pelanggaran.length === 0,
     create trigger tg2 after insert or update or delete on t
       for each row execute function f();
     create policy "Users can update own invoices" on t for all using (true);
+    grant select, insert, update on public.t to authenticated;
+    revoke update on public.t from anon;
     delete from t where id = 1;
     update t set a = 1 where id = 2;
   `)
-  assert(aman.length === 0, 'upsert, policy (termasuk yang namanya memuat kata update), dan trigger tidak ditandai')
+  assert(aman.length === 0, 'upsert, policy (termasuk yang namanya memuat kata update), trigger, dan grant tidak ditandai')
 }
 
 // ── Fungsi penggabungan tidak lagi memakai tabel sementara ──────────────

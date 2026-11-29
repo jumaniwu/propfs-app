@@ -340,6 +340,15 @@ with penanda(urut, migrasi, keterangan, ada) as (values
                 and p.prosrc like '%to_jsonb%')
      and exists (select 1 from pg_trigger where tgname = 'trg_lindungi_kolom_profil' and not tgisinternal)),
 
+  (55, 'migration_tukang_tunggal.sql', 'satu data tukang untuk semua proyek & absensi harian lintas proyek',
+     to_regclass('public.pekerja') is not null
+     and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'field_workers' and column_name = 'pekerja_id')
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'absensi_harian_simpan')
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'absensi_perusahaan')),
+
   (54, 'migration_aset_lengkap.sql', 'nomor aset, foto alat & kelengkapan serah-terima',
      exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'aset_alat' and column_name = 'foto')

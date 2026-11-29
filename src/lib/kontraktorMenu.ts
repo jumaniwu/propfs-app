@@ -106,6 +106,12 @@ export const MENU_ITEMS: MenuItem[] = [
   { key: 'isi_lapangan', label: 'Isi Absensi & Laporan', icon: ClipboardCheck, kategori: 'lapangan',
     path: '/kontraktor/isi-lapangan', tone: TONE.emerald,
     alias: 'absen tukang isi laporan harian langsung tanpa link pengawas mandor' },
+  // Satu daftar tukang untuk seluruh perusahaan; tiap hari cukup memilih di
+  // proyek mana masing-masing bekerja. Catatannya tetap masuk ke laporan
+  // harian proyek itu — rekap per proyek membaca data yang sama.
+  { key: 'absensi_tukang', label: 'Absensi Tukang', icon: Users, kategori: 'lapangan',
+    path: '/kontraktor/absensi-tukang', tone: TONE.blue, tag: 'BARU',
+    alias: 'absen tukang pekerja harian semua proyek pindah lokasi rekap upah gaji mingguan hok lembur' },
   // Satu halaman memuat Pakai Material, Request Material, dan Kekurangan.
   { key: 'material_lapangan', label: 'Material Lapangan', icon: ShoppingCart, kategori: 'lapangan', path: '/kontraktor/material', tone: TONE.rose,
     alias: 'pakai penggunaan request permintaan bahan kekurangan stok menipis' },
