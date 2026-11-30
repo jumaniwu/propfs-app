@@ -347,7 +347,11 @@ with penanda(urut, migrasi, keterangan, ada) as (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname = 'absensi_harian_simpan')
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-              where n.nspname = 'public' and p.proname = 'absensi_perusahaan')),
+              where n.nspname = 'public' and p.proname = 'absensi_perusahaan')
+     -- Versi yang memindahkan nama dari absensi lama & mengingat nama lama.
+     and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'pekerja' and column_name = 'nama_lain')
+     and to_regnamespace('cadangan') is not null),
 
   (54, 'migration_aset_lengkap.sql', 'nomor aset, foto alat & kelengkapan serah-terima',
      exists (select 1 from information_schema.columns

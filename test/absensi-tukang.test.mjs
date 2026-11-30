@@ -135,9 +135,9 @@ const c = (o) => ({ laporan_id: 'r', sumber: 'absensi_harian', pelapor: 'Budi', 
     // Kamis: mandor & kantor sama-sama mencatat Yono di Ruko → sekali.
     c({ tanggal: '2026-11-19', log_id: 'ruko', pekerja: 'yono', nama: 'Pak Yono', status: 'hadir', sumber: 'laporan', dibuat: '2026-11-19T08:00:00Z' }),
     c({ tanggal: '2026-11-19', log_id: 'ruko', pekerja: 'yono', nama: 'Pak Yono', status: 'setengah', dibuat: '2026-11-19T17:00:00Z' }),
-    // Jumat: dua pencatat menaruhnya di dua proyek sekaligus, masing-masing hadir → tetap 1 hari, ditandai.
+    // Jumat: dua mandor menaruhnya di dua proyek sekaligus, masing-masing hadir → tetap 1 hari, ditandai.
     c({ tanggal: '2026-11-20', log_id: 'ruko', pekerja: 'yono', nama: 'Pak Yono', status: 'hadir', sumber: 'laporan' }),
-    c({ tanggal: '2026-11-20', log_id: 'noble', pekerja: 'yono', nama: 'Pak Yono', status: 'hadir' }),
+    c({ tanggal: '2026-11-20', log_id: 'noble', pekerja: 'yono', nama: 'Pak Yono', status: 'hadir', sumber: 'laporan', pelapor: 'Mandor 2' }),
     // Data lama yang sudah digabung ke Yono.
     c({ tanggal: '2026-11-21', log_id: 'noble', pekerja: 'yono2', nama: 'Yono', status: 'hadir' }),
     // Mario, Adi borongan, Joko tanpa upah, Tono belum terdaftar (nama saja).
@@ -180,6 +180,25 @@ const c = (o) => ({ laporan_id: 'r', sumber: 'absensi_harian', pelapor: 'Budi', 
   assert(r.hariGanda === 1, 'hari ganda dilaporkan di tingkat periode')
   assert(!r.tukang.some(t => t.pekerja === 'yono2'), 'data yang digabung tidak muncul sebagai orang kedua')
   assert(rekapPeriode([], T, '2026-11-16', '2026-11-22').tukang.length === 0, 'periode kosong aman')
+
+  // Koreksi kantor jadi pegangan: mandor mencatat Ruko, kantor memindahkan ke Noble.
+  const pindah = [
+    c({ tanggal: '2026-11-16', log_id: 'ruko', pekerja: 'mario', nama: 'Mario', status: 'hadir', sumber: 'laporan', pelapor: 'Mandor' }),
+    c({ tanggal: '2026-11-16', log_id: 'noble', pekerja: 'mario', nama: 'Mario', status: 'hadir' }),
+    // Hari berikutnya: mandor Ruko hadir; kantor membaginya ½ Ruko + ½ Noble.
+    c({ tanggal: '2026-11-17', log_id: 'ruko', pekerja: 'mario', nama: 'Mario', status: 'hadir', sumber: 'laporan', pelapor: 'Mandor' }),
+    c({ tanggal: '2026-11-17', log_id: 'ruko', pekerja: 'mario', nama: 'Mario', status: 'setengah' }),
+    c({ tanggal: '2026-11-17', log_id: 'noble', pekerja: 'mario', nama: 'Mario', status: 'setengah' }),
+    // Hari tanpa koreksi kantor: catatan mandor tetap dihitung.
+    c({ tanggal: '2026-11-18', log_id: 'ruko', pekerja: 'mario', nama: 'Mario', status: 'hadir', sumber: 'laporan', pelapor: 'Mandor' }),
+  ]
+  const rp = rekapPeriode(pindah, T, '2026-11-16', '2026-11-22').tukang[0]
+  const sen = rp.hari.find(h => h.tanggal === '2026-11-16')
+  assert(sen.proyek.length === 1 && sen.proyek[0].log_id === 'noble' && !sen.ganda, 'dipindah kantor ke Noble: dihitung di Noble saja, bukan ganda')
+  const sel = rp.hari.find(h => h.tanggal === '2026-11-17')
+  assert(sel.hok === 1 && sel.proyek.length === 2 && sel.proyek.every(p => p.hok === 0.5), 'dibagi kantor ½ + ½: pembagian kantor yang dipakai')
+  assert(rp.hok === 3 && rp.hariGanda === 0, `tiga hari, tanpa ganda (dapat ${rp.hok}, ganda ${rp.hariGanda})`)
+  assert(rp.perProyek.find(p => p.log_id === 'ruko').hok === 1.5 && rp.perProyek.find(p => p.log_id === 'noble').hok === 1.5, 'per proyek: Ruko 1,5 · Noble 1,5')
   const tiga = bacaTukang([{ id: 'x', nama: 'X', upah_harian: 125000, aktif: true }])
   const rt = rekapPeriode(['ruko', 'noble', 'gudang'].map(l => c({ tanggal: '2026-11-16', log_id: l, proyek: l, pekerja: 'x', nama: 'X', status: 'hadir' })), tiga, '2026-11-16', '2026-11-22')
   const xt = rt.tukang[0]
@@ -212,6 +231,24 @@ const c = (o) => ({ laporan_id: 'r', sumber: 'absensi_harian', pelapor: 'Budi', 
   assert(/'pemilik', 'manajemen', 'pm', 'pengawas'/.test(kode), 'yang boleh mengisi: peran yang menulis lapangan')
   assert(/where r\.sumber = 'absensi_harian'/.test(kode), 'koreksi hanya menyentuh catatan buatan sistem')
   assert(/migration_tukang_tunggal\.sql/.test(baca('supabase/migrations/CEK_MIGRASI.sql')), 'CEK_MIGRASI mengenalinya')
+
+  // Data lama: dicadangkan, dijaga sidik jari, dipindahkan lengkap.
+  assert(/create schema if not exists cadangan/.test(kode) && /revoke all on schema cadangan from anon, authenticated/.test(kode),
+    'cadangan di schema tertutup dari aplikasi')
+  assert(/cadangan\.field_workers_sebelum_tukang/.test(kode) && /cadangan\.absensi_sebelum_tukang/.test(kode), 'pekerja proyek & absensi dicadangkan')
+  assert(kode.indexOf('propfs.sidik_pekerja') < kode.indexOf('insert into public.pekerja'), 'sidik jari diambil SEBELUM pemindahan')
+  assert(/Migrasi DIBATALKAN, tidak ada yang berubah: data pekerja proyek lama berbeda/.test(kode)
+    && /Migrasi DIBATALKAN, tidak ada yang berubah: absensi lama berbeda/.test(kode), 'berubah sedikit saja → migrasi batal')
+  assert(/tidak tertaut ke data tukang/.test(kode), 'pekerja proyek yang tidak tertaut → migrasi batal')
+  assert(/-- ── 4b\. Pindahkan nama yang hanya ada di absensi lama/.test(sql) && /terakhir >= current_date - 30/.test(kode),
+    'nama dari absensi lama ikut dipindahkan; yang lama disimpan tidak aktif')
+  assert(/add column if not exists nama_lain/.test(kode) && /trg_pekerja_catat_nama/.test(kode), 'nama lama diingat')
+  assert(!/create unique index if not exists uq_field_reports_absensi_harian/.test(kode)
+    && /drop index if exists public\.uq_field_reports_absensi_harian/.test(kode), 'tidak ada indeks unik yang menggagalkan gabung buku')
+  assert(/pg_advisory_xact_lock/.test(kode), 'penyimpanan bersamaan di tanggal yang sama diantre')
+  assert(/Jalankan dulu migration_pekerja_lapangan\.sql/.test(kode), 'prasyarat diperiksa dengan pesan yang jelas')
+  assert(/and r\.kegiatan = '\["Absensi harian"\]'::jsonb/.test(kode) && /and r\.photos = '\[\]'::jsonb/.test(kode),
+    'yang dibuang hanya baris kosong berbentuk persis buatan sistem')
 }
 
 console.log(`absensi-tukang: ${ok} pemeriksaan lolos`)
