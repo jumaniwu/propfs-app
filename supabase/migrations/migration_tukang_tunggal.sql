@@ -16,25 +16,97 @@
 --   1. Tabel `pekerja`: SATU baris per orang per perusahaan. Upah, peran, dan
 --      nomor HP diatur di sini, sekali.
 --   2. field_workers.pekerja_id: setiap baris pekerja per proyek ditautkan ke
---      orangnya. Diisi otomatis dari data yang sudah ada — dikelompokkan per
---      nama, sama seperti daftar absen selama ini mengenali orang.
+--      orangnya.
 --   3. Absensi harian LINTAS PROYEK: satu layar, setiap tukang dipilihkan
 --      proyeknya hari itu. Absensinya TETAP ditulis ke laporan harian proyek
 --      masing-masing, dalam bentuk yang sama persis — rekap upah per proyek,
 --      kalender pemilik, link mandor, dan seluruh hitungan yang sudah ada
 --      membacanya dari tempat yang sama seperti sebelumnya.
---   4. Bacaan absensi seluruh perusahaan untuk rentang tanggal: siapa di
---      proyek mana, tiap hari.
---   5. Menggabungkan dua data yang ternyata orang yang sama ("Yono" dan
---      "Pak Yono").
+--   4. Bacaan absensi seluruh perusahaan untuk rentang tanggal.
+--   5. Menggabungkan dua data yang ternyata orang yang sama.
 --
--- TIDAK ADA DATA YANG DIHAPUS. Baris pekerja per proyek tetap ada dan tetap
--- dipakai; yang bertambah hanya tautannya. Satu-satunya DELETE di berkas ini
--- membuang baris absensi harian buatan sistem yang isinya sudah kosong.
+-- DATA LAMA DIPINDAHKAN, TIDAK DIUBAH.
+--
+--   • Setiap pekerja yang terdaftar di buku proyek mana pun menjadi satu
+--     orang di daftar tukang (dikelompokkan per nama, tanpa beda huruf
+--     besar/kecil dan spasi), dan baris proyeknya ditautkan ke orang itu.
+--   • Nama yang hanya pernah muncul di ABSENSI LAMA — belum pernah
+--     didaftarkan di buku mana pun — ikut menjadi tukang. Yang terakhir
+--     masuk dalam 30 hari terakhir langsung aktif; yang lebih lama disimpan
+--     sebagai tidak aktif (riwayatnya tetap terbaca, tidak memenuhi daftar
+--     absen hari ini).
+--   • Absensi lama TIDAK disunting sama sekali. Ia dikenali saat dibaca:
+--     lewat id pekerjanya, lewat namanya di buku yang sama, atau lewat nama
+--     orangnya di perusahaan — termasuk nama lama setelah orangnya diganti
+--     nama atau digabung.
+--
+-- PENGAMAN.
+--
+--   • Cadangan dibuat sebelum apa pun berubah: schema `cadangan` (tidak bisa
+--     dibaca lewat aplikasi atau API), berisi salinan pekerja proyek dan
+--     absensi apa adanya. Dibuat sekali, pada jalan pertama.
+--   • Sidik jari data lama diambil di awal dan dibandingkan di akhir. Bila
+--     ada satu saja laporan, absensi, atau data pekerja lama yang berubah
+--     atau berkurang, migrasi MEMBATALKAN DIRINYA dengan pesan yang jelas.
+--   • Tidak ada DELETE, DROP TABLE, atau DROP COLUMN terhadap data yang ada.
+--     Satu-satunya DELETE membuang baris absensi harian buatan SISTEM yang
+--     isinya sudah kosong.
+--   • Di SQL Editor Supabase seluruh berkas berjalan sebagai satu transaksi:
+--     bila satu langkah gagal, tidak ada yang berubah.
 --
 -- Aman dijalankan berulang.
--- Membutuhkan: migration_pekerja_lapangan.sql, migration_team.sql
+-- Membutuhkan: migration_field_reports.sql, migration_absensi_pekerja.sql,
+--              migration_pekerja_lapangan.sql, migration_team.sql
 -- ============================================================
+
+
+-- ── 0. Prasyarat ────────────────────────────────────────────────────────────
+-- Berhenti dengan pesan yang bisa ditindaklanjuti, bukan galat SQL di tengah.
+do $$
+begin
+  if to_regclass('public.field_logs') is null or to_regclass('public.field_reports') is null then
+    raise exception 'Jalankan dulu migration_field_reports.sql.';
+  end if;
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'field_reports' and column_name = 'absensi') then
+    raise exception 'Jalankan dulu migration_absensi_pekerja.sql.';
+  end if;
+  if to_regclass('public.field_workers') is null then
+    raise exception 'Jalankan dulu migration_pekerja_lapangan.sql.';
+  end if;
+  if to_regprocedure('public.is_team_member(uuid)') is null or to_regprocedure('public.team_role_of(uuid)') is null then
+    raise exception 'Jalankan dulu migration_team.sql.';
+  end if;
+end $$;
+
+
+-- ── 0b. Cadangan sebelum apa pun berubah ───────────────────────────────────
+--
+-- Schema terpisah: PostgREST hanya membuka `public`, jadi isinya tidak bisa
+-- dibaca lewat aplikasi maupun API — hanya dari SQL Editor. Foto laporan
+-- tidak ikut (besar, dan migrasi ini tidak menyentuhnya).
+create schema if not exists cadangan;
+revoke all on schema cadangan from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on schema cadangan from anon, authenticated';
+  end if;
+end $$;
+
+create table if not exists cadangan.field_workers_sebelum_tukang as
+  select now() as dicadangkan, w.* from public.field_workers w;
+create table if not exists cadangan.absensi_sebelum_tukang as
+  select now() as dicadangkan, r.id, r.log_id, r.tanggal, r.pelapor, r.absensi, r.created_at
+    from public.field_reports r;
+alter table cadangan.field_workers_sebelum_tukang enable row level security;
+alter table cadangan.absensi_sebelum_tukang enable row level security;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on all tables in schema cadangan from anon, authenticated';
+  end if;
+end $$;
 
 
 -- ── 1. Data tukang tingkat perusahaan ──────────────────────────────────────
@@ -59,6 +131,12 @@ create table if not exists public.pekerja (
 
   created_at timestamptz not null default now()
 );
+
+-- Nama-nama lain orang ini (huruf kecil): nama lamanya sebelum diganti, dan
+-- nama data yang digabung ke dirinya. Absensi lama yang hanya menyimpan nama
+-- tetap dikenali sebagai orang ini — tanpa absensinya disunting.
+alter table public.pekerja
+  add column if not exists nama_lain text[] not null default '{}';
 
 create unique index if not exists uq_pekerja_nama
   on public.pekerja(user_id, lower(btrim(nama)));
@@ -100,48 +178,75 @@ create index if not exists idx_field_workers_pekerja
 
 -- ── 3. Penanda laporan absensi harian buatan sistem ────────────────────────
 --
--- Absensi lintas proyek ditulis ke SATU baris laporan per proyek per tanggal.
+-- Absensi lintas proyek ditulis ke satu baris laporan per proyek per tanggal.
 -- Penanda ini yang membedakannya dari laporan yang dikirim mandor, supaya
 -- koreksi ("Yono ternyata di Noble Cove, bukan di Ruko") memindahkan catatan
 -- buatan sistem — dan TIDAK PERNAH menyentuh laporan yang ditulis orang.
+--
+-- Indeksnya sengaja TIDAK unik: "Gabung buku" memindahkan semua laporan ke
+-- satu buku, dan dua buku yang sama-sama punya absensi harian di tanggal yang
+-- sama akan membuat indeks unik menolak seluruh penggabungan.
 alter table public.field_reports
   add column if not exists sumber text not null default 'laporan';
-create unique index if not exists uq_field_reports_absensi_harian
+drop index if exists public.uq_field_reports_absensi_harian;
+create index if not exists idx_field_reports_absensi_harian
   on public.field_reports(log_id, tanggal) where sumber = 'absensi_harian';
 
 
--- ── 4. Isi otomatis dari pekerja yang sudah terdaftar ──────────────────────
+-- ── 3b. Sidik jari data lama ────────────────────────────────────────────────
+--
+-- Diambil SETELAH kolom baru ditambahkan (ALTER TABLE mengunci kedua tabel
+-- sampai migrasi selesai, jadi tidak ada laporan baru yang menyelinap di
+-- tengah), lalu dibandingkan di langkah terakhir. Yang dibandingkan: semua
+-- kolom pekerja proyek kecuali tautan barunya, dan isi absensi setiap laporan.
+do $$
+begin
+  perform set_config('propfs.sidik_pekerja', (
+    select count(*) || ':' || md5(coalesce(string_agg(md5((to_jsonb(w) - 'pekerja_id')::text), '' order by w.id), ''))
+      from public.field_workers w), false);
+  perform set_config('propfs.sidik_absensi', (
+    select count(*) || ':' || md5(coalesce(string_agg(
+             md5(r.id::text || '|' || r.log_id::text || '|' || r.tanggal::text || '|' || coalesce(r.absensi::text, '')),
+             '' order by r.id), ''))
+      from public.field_reports r), false);
+end $$;
+
+
+-- ── 4. Pindahkan pekerja yang sudah terdaftar di buku proyek ───────────────
 --
 -- Satu orang = satu nama per perusahaan, sama seperti daftar absen dan
 -- penggabungan buku mengenali orang selama ini. Data wakilnya diambil dari
 -- baris yang paling mungkin terkini: yang masih aktif, yang upahnya sudah
 -- diisi, yang terbaru. Upah di baris proyek TIDAK diubah — rekap upah yang
 -- sudah lewat tetap sama persis.
-with kelompok as (
-  select l.user_id, lower(btrim(w.nama)) as k, bool_or(w.aktif) as aktif
+--
+-- Hanya baris yang BELUM tertaut, dan nama yang belum dikenal sebagai nama
+-- lain seseorang: menjalankan ulang migrasi setelah orangnya diganti nama
+-- tidak boleh melahirkan orang kedua dengan nama lamanya.
+--
+-- Buku yang pemiliknya sudah tidak ada dilewati (bukan digagalkan): satu
+-- buku yatim tidak boleh membatalkan pemindahan seluruh perusahaan lain.
+with sumber as (
+  select l.user_id, w.*, lower(btrim(w.nama)) as k
     from public.field_workers w
     join public.field_logs l on l.id = w.log_id
-   where length(btrim(w.nama)) >= 2
-   group by l.user_id, lower(btrim(w.nama))
+   where w.pekerja_id is null
+     and length(btrim(w.nama)) >= 2
+     and exists (select 1 from auth.users u where u.id = l.user_id)
+     and not exists (select 1 from public.pekerja p
+                      where p.user_id = l.user_id and lower(btrim(w.nama)) = any(p.nama_lain))
+), kelompok as (
+  select user_id, k, bool_or(aktif) as aktif from sumber group by user_id, k
 ), wakil as (
-  select distinct on (l.user_id, lower(btrim(w.nama)))
-         l.user_id, lower(btrim(w.nama)) as k,
-         w.peran, w.no_hp, w.jenis, w.upah_harian, w.foto
-    from public.field_workers w
-    join public.field_logs l on l.id = w.log_id
-   where length(btrim(w.nama)) >= 2
-   order by l.user_id, lower(btrim(w.nama)),
-            w.aktif desc, (w.upah_harian > 0) desc, w.created_at desc
+  select distinct on (user_id, k) user_id, k, peran, no_hp, jenis, upah_harian, foto
+    from sumber
+   order by user_id, k, aktif desc, (upah_harian > 0) desc, created_at desc
 ), ejaan as (
   -- Ejaan nama yang paling rapi: yang berhuruf kapital ("Yono", bukan
   -- "yono"), lalu yang masih aktif, lalu yang terbaru.
-  select distinct on (l.user_id, lower(btrim(w.nama)))
-         l.user_id, lower(btrim(w.nama)) as k, btrim(w.nama) as nama
-    from public.field_workers w
-    join public.field_logs l on l.id = w.log_id
-   where length(btrim(w.nama)) >= 2
-   order by l.user_id, lower(btrim(w.nama)),
-            (btrim(w.nama) <> lower(btrim(w.nama))) desc, w.aktif desc, w.created_at desc
+  select distinct on (user_id, k) user_id, k, btrim(nama) as nama
+    from sumber
+   order by user_id, k, (btrim(nama) <> lower(btrim(nama))) desc, aktif desc, created_at desc
 )
 insert into public.pekerja (user_id, nama, peran, no_hp, jenis, upah_harian, foto, aktif)
 select w.user_id, e.nama, w.peran, w.no_hp, w.jenis, w.upah_harian, w.foto, k.aktif
@@ -150,13 +255,64 @@ select w.user_id, e.nama, w.peran, w.no_hp, w.jenis, w.upah_harian, w.foto, k.ak
   join ejaan e on e.user_id = w.user_id and e.k = w.k
 on conflict (user_id, lower(btrim(nama))) do nothing;
 
+-- Tautkan: lewat nama orangnya, atau nama lainnya. Data yang sudah digabung
+-- dialihkan ke orang tujuannya.
 update public.field_workers w
-   set pekerja_id = p.id
-  from public.field_logs l, public.pekerja p
- where l.id = w.log_id
-   and p.user_id = l.user_id
-   and lower(btrim(p.nama)) = lower(btrim(w.nama))
+   set pekerja_id = x.pekerja
+  from (
+    select w2.id,
+           (select coalesce(p.digabung_ke, p.id)
+              from public.pekerja p
+             where p.user_id = l.user_id
+               and (lower(btrim(p.nama)) = lower(btrim(w2.nama)) or lower(btrim(w2.nama)) = any(p.nama_lain))
+             order by (lower(btrim(p.nama)) = lower(btrim(w2.nama))) desc, p.created_at
+             limit 1) as pekerja
+      from public.field_workers w2
+      join public.field_logs l on l.id = w2.log_id
+     where w2.pekerja_id is null
+  ) x
+ where w.id = x.id
+   and x.pekerja is not null
    and w.pekerja_id is null;
+
+
+-- ── 4b. Pindahkan nama yang hanya ada di absensi lama ──────────────────────
+--
+-- Absensi dari sebelum ada daftar pekerja hanya menyimpan nama. Orang-orang
+-- itu tetap tukang perusahaan ini — dan rekapnya harus tetap bisa dibaca
+-- sebagai orang, bukan sebagai "belum terdaftar".
+--
+-- Yang dipindahkan hanya nama yang BELUM dikenal: id pekerjanya tidak
+-- menunjuk ke pekerja proyek mana pun, dan namanya bukan nama (atau nama
+-- lain) siapa pun di perusahaan itu.
+with entri as (
+  select l.user_id, btrim(e.a->>'nama') as nama, lower(btrim(e.a->>'nama')) as k,
+         btrim(coalesce(e.a->>'peran', '')) as peran, r.tanggal, r.created_at
+    from public.field_reports r
+    join public.field_logs l on l.id = r.log_id
+   cross join lateral jsonb_array_elements(
+           case when jsonb_typeof(r.absensi) = 'array' then r.absensi else '[]'::jsonb end) e(a)
+   where jsonb_typeof(e.a) = 'object'
+     and length(btrim(coalesce(e.a->>'nama', ''))) >= 2
+     and exists (select 1 from auth.users u where u.id = l.user_id)
+     -- Dibandingkan sebagai TEKS: absensi lama bisa membawa id kosong atau bukan uuid.
+     and not exists (select 1 from public.field_workers w where w.id::text = (e.a->>'pekerja_id'))
+), baru as (
+  select e.user_id, e.k,
+         (array_agg(e.nama order by (e.nama <> lower(e.nama)) desc, e.tanggal desc, e.created_at desc))[1] as nama,
+         coalesce((array_agg(e.peran order by e.tanggal desc, e.created_at desc) filter (where e.peran <> ''))[1], '') as peran,
+         max(e.tanggal) as terakhir
+    from entri e
+   where not exists (select 1 from public.pekerja p
+                      where p.user_id = e.user_id
+                        and (lower(btrim(p.nama)) = e.k or e.k = any(p.nama_lain)))
+   group by e.user_id, e.k
+)
+insert into public.pekerja (user_id, nama, peran, aktif, catatan)
+select user_id, nama, peran, terakhir >= current_date - 30,
+       'Dari absensi lama — belum pernah didaftarkan di buku proyek.'
+  from baru
+on conflict (user_id, lower(btrim(nama))) do nothing;
 
 
 -- ── 5. Satu data, satu tarif: perubahan ikut ke semua proyek ───────────────
@@ -207,6 +363,26 @@ drop trigger if exists trg_pekerja_sinkron_proyek on public.pekerja;
 create trigger trg_pekerja_sinkron_proyek
   after update on public.pekerja
   for each row execute function public.pekerja_sinkron_proyek();
+
+-- Nama lama tidak pernah dilupakan: saat orangnya diganti nama, nama lamanya
+-- masuk ke nama_lain. Daftar ini hanya bisa BERTAMBAH — menghapusnya akan
+-- memutus absensi lama dari orangnya.
+create or replace function public.pekerja_catat_nama()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.nama_lain := array(
+    select distinct x from unnest(
+      coalesce(old.nama_lain, '{}') || coalesce(new.nama_lain, '{}')
+      || case when lower(btrim(new.nama)) is distinct from lower(btrim(old.nama))
+              then array[lower(btrim(old.nama))] else '{}'::text[] end) x
+     where x <> '' and x <> lower(btrim(new.nama)));
+  return new;
+end $$;
+
+drop trigger if exists trg_pekerja_catat_nama on public.pekerja;
+create trigger trg_pekerja_catat_nama
+  before update on public.pekerja
+  for each row execute function public.pekerja_catat_nama();
 
 
 -- ── 6. Pastikan seorang tukang punya baris di buku proyek ──────────────────
@@ -277,6 +453,7 @@ declare
   v_status text;
   v_lembur numeric;
   v_entri jsonb;
+  v_lap uuid;
   v_tulis int := 0;
   v_proyek uuid[] := '{}';
   b jsonb;
@@ -289,6 +466,10 @@ begin
   end if;
   if jsonb_typeof(p_baris) <> 'array' then raise exception 'Isi absensi tidak sah.'; end if;
   if p_tanggal > current_date + 1 then raise exception 'Tanggal absensi di masa depan.'; end if;
+
+  -- Dua orang menyimpan absensi tanggal yang sama bersamaan: yang kedua
+  -- menunggu yang pertama selesai, bukan menulis di atasnya.
+  perform pg_advisory_xact_lock(hashtextextended('absensi_harian:' || p_owner::text || ':' || p_tanggal::text, 0));
 
   -- Tukang yang disebut — hanya milik perusahaan ini. Id asing diabaikan.
   select coalesce(array_agg(distinct pk.id), '{}') into v_set
@@ -332,28 +513,42 @@ begin
       'pekerja_id', v_fw::text, 'nama', btrim(p.nama), 'peran', p.peran,
       'status', v_status, 'lembur', v_lembur);
 
-    insert into field_reports (log_id, tanggal, pelapor, kegiatan, catatan, photos, absensi, sumber)
-    values (v_log, p_tanggal, coalesce(nullif(btrim(p_pelapor), ''), 'Absensi harian'),
-            '["Absensi harian"]'::jsonb, '', '[]'::jsonb, jsonb_build_array(v_entri), 'absensi_harian')
-    on conflict (log_id, tanggal) where sumber = 'absensi_harian' do update set
+    select id into v_lap from field_reports
+     where log_id = v_log and tanggal = p_tanggal and sumber = 'absensi_harian'
+     order by created_at, id limit 1;
+    if v_lap is null then
+      insert into field_reports (log_id, tanggal, pelapor, kegiatan, catatan, photos, absensi, sumber)
+      values (v_log, p_tanggal, coalesce(nullif(btrim(p_pelapor), ''), 'Absensi harian'),
+              '["Absensi harian"]'::jsonb, '', '[]'::jsonb, jsonb_build_array(v_entri), 'absensi_harian');
+    else
       -- Tukang yang sama dua kali di proyek yang sama: yang terakhir menang.
-      absensi = coalesce((
-        select jsonb_agg(e.a order by e.ord)
-          from jsonb_array_elements(field_reports.absensi) with ordinality e(a, ord)
-         where (e.a->>'pekerja_id') is distinct from (v_entri->>'pekerja_id')
-      ), '[]'::jsonb) || jsonb_build_array(v_entri),
-      pelapor = excluded.pelapor;
+      update field_reports r set
+        absensi = coalesce((
+          select jsonb_agg(e.a order by e.ord)
+            from jsonb_array_elements(
+                   case when jsonb_typeof(r.absensi) = 'array' then r.absensi else '[]'::jsonb end)
+                 with ordinality e(a, ord)
+           where (e.a->>'pekerja_id') is distinct from (v_entri->>'pekerja_id')
+        ), '[]'::jsonb) || jsonb_build_array(v_entri),
+        pelapor = coalesce(nullif(btrim(p_pelapor), ''), r.pelapor)
+       where r.id = v_lap;
+    end if;
 
     v_tulis := v_tulis + 1;
     if not (v_log = any(v_proyek)) then v_proyek := v_proyek || v_log; end if;
   end loop;
 
-  -- 3. Baris absensi harian buatan sistem yang kini kosong dibuang.
+  -- 3. Baris absensi harian buatan sistem yang kini kosong dibuang — hanya
+  --    bila bentuknya persis buatan fungsi ini: tanpa catatan, tanpa foto,
+  --    kegiatannya hanya "Absensi harian".
   -- BOLEH-HAPUS: hanya baris buatan sistem (sumber 'absensi_harian') yang isinya sudah kosong; laporan mandor tidak pernah tersentuh.
   delete from field_reports r
    where r.sumber = 'absensi_harian'
      and r.tanggal = p_tanggal
      and r.absensi = '[]'::jsonb
+     and r.kegiatan = '["Absensi harian"]'::jsonb
+     and coalesce(r.catatan, '') = ''
+     and r.photos = '[]'::jsonb
      and r.log_id in (select id from field_logs where user_id = p_owner);
 
   return jsonb_build_object(
@@ -370,8 +565,14 @@ grant execute on function public.absensi_harian_simpan(uuid, date, text, jsonb) 
 --
 -- Siapa di proyek mana, tiap hari — dari SEMUA laporan, termasuk yang dikirim
 -- mandor lewat link. `pekerja` adalah id orangnya (bukan id per proyek), jadi
--- satu tukang di tiga proyek terbaca sebagai satu orang. Absensi lama yang
--- hanya membawa nama dikenali lewat namanya di buku yang sama.
+-- satu tukang di tiga proyek terbaca sebagai satu orang.
+--
+-- Absensi dikenali tanpa disunting, berurutan:
+--   1. lewat id pekerja proyeknya;
+--   2. lewat namanya di buku yang sama (absensi dari sebelum ada daftar);
+--   3. lewat nama — atau nama lama — orangnya di perusahaan (absensi lama di
+--      proyek tempat ia tidak pernah didaftarkan, atau id yang rusak).
+-- Data yang sudah digabung dibaca sebagai orang tujuannya.
 --
 -- Foto TIDAK ikut: ini untuk rekap, dan foto membuat jawabannya berukuran
 -- puluhan megabita.
@@ -395,7 +596,7 @@ begin
 
   return query
   select r.tanggal, l.id, l.project_name, r.id, r.sumber, r.pelapor, r.created_at,
-         coalesce(w.pekerja_id, wn.pekerja_id),
+         coalesce(pw.digabung_ke, pw.id, pn.id),
          (e.a->>'pekerja_id'),
          btrim(coalesce(e.a->>'nama', '')),
          coalesce(e.a->>'peran', ''),
@@ -408,8 +609,21 @@ begin
     left join field_workers w on w.id::text = (e.a->>'pekerja_id')
     left join field_workers wn on w.id is null and wn.log_id = l.id
           and lower(btrim(wn.nama)) = lower(btrim(coalesce(e.a->>'nama', '')))
+    left join pekerja pw on pw.id = coalesce(w.pekerja_id, wn.pekerja_id)
+    left join lateral (
+      select coalesce(pk.digabung_ke, pk.id) as id
+        from pekerja pk
+       where pw.id is null
+         and pk.user_id = l.user_id
+         and (lower(btrim(pk.nama)) = lower(btrim(coalesce(e.a->>'nama', '')))
+              or lower(btrim(coalesce(e.a->>'nama', ''))) = any(pk.nama_lain))
+       order by (lower(btrim(pk.nama)) = lower(btrim(coalesce(e.a->>'nama', '')))) desc,
+                (pk.digabung_ke is null) desc, pk.created_at
+       limit 1
+    ) pn on true
    where l.user_id = p_owner
      and r.tanggal between p_dari and p_sampai
+     and jsonb_typeof(e.a) = 'object'
      and length(btrim(coalesce(e.a->>'nama', ''))) >= 1
    order by r.tanggal desc, r.created_at desc;
 end $$;
@@ -441,6 +655,20 @@ begin
   update field_workers set pekerja_id = p_utama
    where pekerja_id = any(p_lain)
      and pekerja_id in (select id from pekerja where user_id = v_owner and id <> p_utama);
+
+  -- Nama-nama data yang digabung menjadi nama lain data utama: absensi lama
+  -- yang hanya menyimpan nama tetap dikenali sebagai orang ini.
+  update pekerja u set nama_lain = u.nama_lain || array(
+    select lower(btrim(o.nama)) from pekerja o
+     where o.id = any(p_lain) and o.id <> p_utama and o.user_id = v_owner
+    union
+    select x from pekerja o, unnest(o.nama_lain) x
+     where o.id = any(p_lain) and o.id <> p_utama and o.user_id = v_owner)
+   where u.id = p_utama;
+
+  -- Yang dulu digabung ke salah satu data ini ikut dialihkan.
+  update pekerja set digabung_ke = p_utama
+   where digabung_ke = any(p_lain) and user_id = v_owner and id <> p_utama;
 
   update pekerja set aktif = false, digabung_ke = p_utama
    where id = any(p_lain) and id <> p_utama and user_id = v_owner;
@@ -507,8 +735,9 @@ begin
       jenis = case when excluded.upah_harian > 0 or excluded.jenis = 'borongan' then excluded.jenis else pekerja.jenis end,
       upah_harian = case when excluded.upah_harian > 0 then excluded.upah_harian else pekerja.upah_harian end,
       foto = case when excluded.foto <> '' then excluded.foto else pekerja.foto end,
-      aktif = true
-    returning id into v_pk;
+      -- Data yang sudah digabung tidak dihidupkan lagi sebagai orang kedua.
+      aktif = case when pekerja.digabung_ke is null then true else pekerja.aktif end
+    returning coalesce(digabung_ke, id) into v_pk;
     update field_workers set pekerja_id = v_pk where id = v_id and pekerja_id is distinct from v_pk;
   end if;
 
@@ -619,3 +848,65 @@ end $$;
 
 revoke all on function public.field_worker_pindah(text, uuid, text, boolean) from public;
 grant execute on function public.field_worker_pindah(text, uuid, text, boolean) to authenticated;
+
+
+-- ── 11. Pemeriksaan akhir: data lama utuh, semua terpindah ────────────────
+--
+-- Bila gagal, SELURUH migrasi dibatalkan — tidak ada yang berubah.
+do $$
+declare
+  v_pekerja text;
+  v_absensi text;
+  v_lepas int;
+begin
+  select count(*) || ':' || md5(coalesce(string_agg(md5((to_jsonb(w) - 'pekerja_id')::text), '' order by w.id), ''))
+    into v_pekerja from public.field_workers w;
+  select count(*) || ':' || md5(coalesce(string_agg(
+           md5(r.id::text || '|' || r.log_id::text || '|' || r.tanggal::text || '|' || coalesce(r.absensi::text, '')),
+           '' order by r.id), ''))
+    into v_absensi from public.field_reports r;
+
+  if v_pekerja is distinct from current_setting('propfs.sidik_pekerja', true) then
+    raise exception 'Migrasi DIBATALKAN, tidak ada yang berubah: data pekerja proyek lama berbeda dari sebelum migrasi (% → %).',
+      current_setting('propfs.sidik_pekerja', true), v_pekerja;
+  end if;
+  if v_absensi is distinct from current_setting('propfs.sidik_absensi', true) then
+    raise exception 'Migrasi DIBATALKAN, tidak ada yang berubah: absensi lama berbeda dari sebelum migrasi (% → %).',
+      current_setting('propfs.sidik_absensi', true), v_absensi;
+  end if;
+
+  select count(*) into v_lepas
+    from public.field_workers w
+    join public.field_logs l on l.id = w.log_id
+   where w.pekerja_id is null
+     and length(btrim(w.nama)) >= 2
+     and exists (select 1 from auth.users u where u.id = l.user_id);
+  if v_lepas > 0 then
+    raise exception 'Migrasi DIBATALKAN, tidak ada yang berubah: % pekerja proyek tidak tertaut ke data tukang.', v_lepas;
+  end if;
+end $$;
+
+
+-- ── 12. Ringkasan (tampil di SQL Editor) ───────────────────────────────────
+select bagian, jumlah from (
+  select 1 as u, 'Pekerja proyek lama (utuh, tidak diubah)' as bagian, count(*)::text as jumlah from public.field_workers
+  union all
+  select 2, 'Pekerja proyek yang tertaut ke data tukang', count(*)::text from public.field_workers where pekerja_id is not null
+  union all
+  select 3, 'Laporan harian (utuh, tidak diubah)', count(*)::text from public.field_reports
+  union all
+  select 4, 'Catatan absensi lama (utuh, tidak diubah)', count(*)::text
+    from public.field_reports r,
+         jsonb_array_elements(case when jsonb_typeof(r.absensi) = 'array' then r.absensi else '[]'::jsonb end) e
+   where r.sumber = 'laporan' and jsonb_typeof(e) = 'object'
+  union all
+  select 5, 'Tukang di data perusahaan (aktif)', count(*)::text from public.pekerja where aktif and digabung_ke is null
+  union all
+  select 6, 'Tukang tidak aktif (riwayat tetap terbaca)', count(*)::text from public.pekerja where not aktif and digabung_ke is null
+  union all
+  select 7, 'Tukang yang dipindahkan dari absensi lama', count(*)::text from public.pekerja where catatan like 'Dari absensi lama%'
+  union all
+  select 8, 'Cadangan pekerja proyek (schema cadangan)', count(*)::text from cadangan.field_workers_sebelum_tukang
+  union all
+  select 9, 'Cadangan absensi (schema cadangan)', count(*)::text from cadangan.absensi_sebelum_tukang
+) t order by u;

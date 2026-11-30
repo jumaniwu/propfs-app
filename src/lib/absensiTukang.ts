@@ -405,7 +405,19 @@ export interface RekapPeriode {
  * itu tetap dihitung SATU hari, dibagi rata ke proyek-proyeknya, dan
  * ditandai supaya diperiksa. Membayar dua hari untuk satu hari adalah
  * kesalahan yang paling mahal di rekap ini.
+ *
+ * KOREKSI KANTOR JADI PEGANGAN: bila hari seorang tukang sudah disimpan
+ * lewat layar Absensi Tukang, catatan itulah yang dihitung untuk hari itu.
+ * Laporan mandor di hari yang sama tetap tersimpan apa adanya — hanya tidak
+ * ikut dihitung lagi. Tanpa aturan ini, memindahkan Yono dari Ruko (catatan
+ * mandor) ke Noble Cove (koreksi kantor) terbaca sebagai dua tempat sekaligus.
  */
+/** Dua catatan untuk orang-tanggal-proyek yang sama: koreksi kantor dulu, lalu yang terbaru. */
+function menang(a: CatatanAbsen, b: CatatanAbsen): boolean {
+  const ka = a.sumber === 'absensi_harian', kb = b.sumber === 'absensi_harian'
+  return ka !== kb ? ka : a.dibuat > b.dibuat
+}
+
 export function rekapPeriode(
   catatan: CatatanAbsen[] | null | undefined, tukang: Tukang[] | null | undefined,
   dari: string, sampai: string,
@@ -420,7 +432,7 @@ export function rekapPeriode(
     const cc = tujuan ? { ...c, pekerja: tujuan } : c
     const k = `${kunciOrang(cc)}|${cc.tanggal}|${cc.log_id}`
     const ada = terbaru.get(k)
-    if (!ada || cc.dibuat > ada.dibuat) terbaru.set(k, cc)
+    if (!ada || menang(cc, ada)) terbaru.set(k, cc)
   }
 
   const per = new Map<string, { info: CatatanAbsen; hari: Map<string, CatatanAbsen[]> }>()
@@ -430,6 +442,12 @@ export function rekapPeriode(
     if (!r.hari.has(c.tanggal)) r.hari.set(c.tanggal, [])
     r.hari.get(c.tanggal)!.push(c)
     per.set(k, r)
+  }
+  for (const { hari } of per.values()) {
+    for (const [tanggal, cs] of hari) {
+      const kantor = cs.filter(c => c.sumber === 'absensi_harian')
+      if (kantor.length && kantor.length < cs.length) hari.set(tanggal, kantor)
+    }
   }
 
   const hasil: RekapTukang[] = []
