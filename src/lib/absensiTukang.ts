@@ -266,9 +266,14 @@ export interface Kiriman { boleh: boolean; alasan: string; baris: BarisKiriman[]
  * Tukang yang statusnya dikosongkan padahal sudah tercatat lewat layar ini
  * DIKIRIM dengan status kosong — itu perintah menghapus catatannya. Tukang
  * yang dari awal kosong tidak dikirim sama sekali.
+ *
+ * `mandor`: tukang yang hari itu dicatat hadir oleh mandor (lihat
+ * mandorHariIni). Bila kantor mengosongkannya, ia dicatat tidak hadir di
+ * proyek itu — tanpa itu catatan mandor diam-diam tetap dihitung.
  */
 export function susunKiriman(
   isian: IsianHarian[], tercatat: Set<string>, namaTukang: (id: string) => string = id => id,
+  mandor: Map<string, string> = new Map(),
 ): Kiriman {
   const baris: BarisKiriman[] = []
   const perOrang = new Map<string, IsianHarian[]>()
@@ -294,6 +299,10 @@ export function susunKiriman(
       for (const r of terisi) {
         baris.push({ pekerja, log_id: r.log_id, status: r.status, lembur: Math.min(12, Math.max(0, angka(r.lembur))) })
       }
+    } else if (mandor.has(pekerja)) {
+      // Mandor mencatatnya hadir, kantor mengosongkannya: dicatat TIDAK HADIR
+      // di proyek itu. Laporan mandor tetap utuh; catatan kantor yang dihitung.
+      baris.push({ pekerja, log_id: mandor.get(pekerja), status: 'alpa' })
     } else if (tercatat.has(pekerja)) {
       baris.push({ pekerja, status: '' })
     }
@@ -346,6 +355,114 @@ export function kalimatRingkas(r: RingkasHarian): string {
   if (r.alpa) bagian.push(`${r.alpa} alpa`)
   if (r.belum) bagian.push(`${r.belum} belum diabsen`)
   return bagian.join(' · ')
+}
+
+// ── Absen per proyek: masuk ke proyek, pilih siapa yang hadir ─────────────
+//
+// Cara kerja di lapangan: buka proyeknya, ketuk nama-nama yang ada di sana.
+// Yang tidak dipilih berarti tidak hadir DI PROYEK ITU. Setiap tukang tetap
+// paling banyak satu hari kerja: memilih orang yang sudah tercatat di proyek
+// lain berarti MEMINDAHKANNYA ke sini (paling sering: salinan kemarin yang
+// ternyata hari ini pindah lokasi).
+
+export interface KeadaanDiProyek {
+  /** Barisnya di proyek ini bila ia dipilih (hadir / ½ hari), selain itu null. */
+  di: IsianHarian | null
+  /** Izin/alpa yang tercatat di proyek ini. */
+  tidakHadir: StatusHadir | ''
+  /** Tempat lain ia tercatat hari ini. */
+  lain: Array<{ log_id: string; status: StatusHadir }>
+}
+
+export function keadaanDiProyek(isian: IsianHarian[], pekerja: string, logId: string): KeadaanDiProyek {
+  const milik = isian.filter(r => r.pekerja === pekerja && r.status)
+  const di = milik.find(r => r.log_id === logId && hokStatus(r.status) > 0) ?? null
+  const sini = milik.find(r => r.log_id === logId && hokStatus(r.status) === 0)
+  return {
+    di,
+    tidakHadir: di ? '' : ((sini?.status ?? '') as StatusHadir | ''),
+    lain: milik.filter(r => r.log_id !== logId).map(r => ({ log_id: r.log_id, status: r.status as StatusHadir })),
+  }
+}
+
+/**
+ * Pilih seorang tukang sebagai hadir di proyek ini.
+ *
+ * Seluruh harinya menjadi satu baris di proyek ini; bila sebelumnya ia
+ * tercatat di proyek lain, `dari` menyebut proyek-proyek itu supaya layar
+ * bisa mengatakannya.
+ */
+export function pilihDiProyek(
+  isian: IsianHarian[], pekerja: string, logId: string,
+): { isian: IsianHarian[]; dari: string[] } {
+  const milik = isian.filter(r => r.pekerja === pekerja)
+  if (!milik.length || !logId) return { isian, dari: [] }
+  const tetap = milik.find(r => r.log_id === logId) ?? milik[0]
+  const dari = milik.filter(r => r.log_id !== logId && hokStatus(r.status) > 0).map(r => r.log_id)
+  const sudahDiSini = tetap.log_id === logId && hokStatus(tetap.status) > 0
+  const baru: IsianHarian = {
+    ...tetap, log_id: logId, dariMandor: false,
+    status: sudahDiSini ? tetap.status : 'hadir',
+    lembur: tetap.log_id === logId ? tetap.lembur : 0,
+  }
+  const hasil: IsianHarian[] = []
+  for (const r of isian) {
+    if (r.pekerja !== pekerja) hasil.push(r)
+    else if (r.kunci === tetap.kunci) hasil.push(baru)
+  }
+  return { isian: hasil, dari }
+}
+
+/** Batalkan pilihan: tidak hadir di proyek ini. Catatannya di proyek lain tidak disentuh. */
+export function lepasDariProyek(isian: IsianHarian[], pekerja: string, logId: string): IsianHarian[] {
+  const milik = isian.filter(r => r.pekerja === pekerja)
+  const lain = milik.filter(r => r.log_id !== logId)
+  const hasil: IsianHarian[] = []
+  for (const r of isian) {
+    if (r.pekerja !== pekerja) { hasil.push(r); continue }
+    if (r.log_id !== logId) { hasil.push({ ...r, dariMandor: false }); continue }
+    // Satu-satunya barisnya: dikosongkan, proyeknya tetap sebagai usulan.
+    if (!lain.length) hasil.push({ ...r, status: '', lembur: 0, dariMandor: false })
+  }
+  return hasil
+}
+
+/** Siapa yang dicatat hadir oleh MANDOR di tanggal ini, dan di proyek mana (yang terbaru). */
+export function mandorHariIni(catatan: CatatanAbsen[] | null | undefined, tanggal: string): Map<string, string> {
+  const hasil = new Map<string, string>()
+  const urut = (catatan ?? [])
+    .filter(c => c.tanggal === tanggal && c.pekerja && c.sumber !== 'absensi_harian' && hokStatus(c.status) > 0)
+    .sort((a, b) => b.dibuat.localeCompare(a.dibuat))
+  for (const c of urut) if (!hasil.has(c.pekerja as string)) hasil.set(c.pekerja as string, c.log_id)
+  return hasil
+}
+
+/**
+ * "Yang kemarin di sini": pilih tukang yang pada hari kerja terakhir proyek
+ * ini (paling jauh 7 hari) bekerja di sini — kecuali yang hari ini sudah
+ * tercatat di mana pun.
+ */
+export function salinKemarinDiProyek(
+  isian: IsianHarian[], catatan: CatatanAbsen[] | null | undefined, tanggal: string, logId: string,
+): { isian: IsianHarian[]; dari: string; jumlah: number } {
+  const di = (catatan ?? []).filter(c => c.log_id === logId && c.pekerja && hokStatus(c.status) > 0)
+  let dari = ''
+  let t = tanggal
+  for (let i = 0; i < 7 && !dari; i++) {
+    t = hariSebelum(t)
+    if (di.some(c => c.tanggal === t)) dari = t
+  }
+  if (!dari) return { isian, dari: '', jumlah: 0 }
+  const orang = new Set(di.filter(c => c.tanggal === dari).map(c => c.pekerja as string))
+  let hasil = isian
+  let jumlah = 0
+  for (const p of orang) {
+    const milik = hasil.filter(r => r.pekerja === p)
+    if (!milik.length || milik.some(r => r.status)) continue
+    hasil = pilihDiProyek(hasil, p, logId).isian
+    jumlah++
+  }
+  return { isian: hasil, dari, jumlah }
 }
 
 // ── Rekap lintas proyek ─────────────────────────────────────────────────────
