@@ -16,7 +16,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Users, CalendarDays, BarChart3, UserCog, Loader2, RefreshCw, ChevronLeft,
   ChevronRight, Copy, CheckCheck, Plus, X, Search, AlertTriangle, CheckCircle2, FileSpreadsheet,
-  Pencil, Merge, ChevronDown,
+  Pencil, Merge, ChevronDown, Check, Building2, UserCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/store/authStore'
@@ -30,6 +30,7 @@ import { absensiTukangApi, type DataTukang } from '@/lib/absensiTukangApi'
 import {
   isianAwal, sudahTercatat, salinHariSebelumnya, tambahProyekKedua, susunKiriman, ringkasIsian,
   kalimatRingkas, rekapPeriode, rentangPeriode, geserPeriode, calonGanda, tukangAktif,
+  keadaanDiProyek, pilihDiProyek, lepasDariProyek, mandorHariIni, salinKemarinDiProyek,
   type Tukang, type ProyekAbsen, type CatatanAbsen, type IsianHarian, type JenisPeriode, type RekapTukang,
 } from '@/lib/absensiTukang'
 
@@ -54,6 +55,16 @@ function labelTanggal(t: string, panjang = false): string {
   return d.toLocaleDateString('id-ID', panjang
     ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
     : { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+// Pilihan yang diingat per perangkat: cara mengabsen & proyek terakhir.
+const KUNCI_MODE = 'propfs:absensi-tukang:mode'
+const KUNCI_PROYEK = 'propfs:absensi-tukang:proyek'
+function bacaLaci(k: string): string {
+  try { return localStorage.getItem(k) ?? '' } catch { return '' }
+}
+function simpanLaci(k: string, v: string) {
+  try { localStorage.setItem(k, v) } catch { /* tidak apa-apa */ }
 }
 
 function labelPeriode(jenis: JenisPeriode, dari: string, sampai: string): string {
@@ -176,6 +187,10 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
   const [belumSaja, setBelumSaja] = useState(false)
   const [pelapor, setPelapor] = useState(pelaporAwal)
   const [tambah, setTambah] = useState(false)
+  // Bawaan: masuk ke proyek, lalu pilih siapa yang hadir di sana.
+  const [mode, setMode] = useState<'proyek' | 'tukang'>(() => (bacaLaci(KUNCI_MODE) === 'tukang' ? 'tukang' : 'proyek'))
+  const [pilihanProyek, setPilihanProyek] = useState(() => bacaLaci(KUNCI_PROYEK))
+  const [saring, setSaring] = useState<'semua' | 'dipilih' | 'bebas'>('semua')
 
   const tukangRef = useRef(tukang)
   tukangRef.current = tukang
@@ -209,6 +224,27 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
   const nama = useMemo(() => new Map(tukang.map(t => [t.id, t])), [tukang])
   const ringkas = useMemo(() => ringkasIsian(isian, proyek), [isian, proyek])
   const tercatat = useMemo(() => sudahTercatat(catatan, tanggal), [catatan, tanggal])
+  const mandor = useMemo(() => mandorHariIni(catatan, tanggal), [catatan, tanggal])
+  const namaProyek = (id: string) => proyek.find(p => p.id === id)?.nama ?? 'proyek lain'
+  // Proyek yang dibuka: yang terakhir dipakai, lalu yang paling ramai hari ini, lalu yang pertama.
+  const logAktif = proyek.some(p => p.id === pilihanProyek)
+    ? pilihanProyek : (ringkas.perProyek[0]?.log_id ?? proyek[0]?.id ?? '')
+  const gantiProyek = (id: string) => { setPilihanProyek(id); simpanLaci(KUNCI_PROYEK, id); setInfo(''); setSaring('semua') }
+  const gantiMode = (m: 'proyek' | 'tukang') => { setMode(m); simpanLaci(KUNCI_MODE, m); setInfo('') }
+
+  const pilih = (pekerja: string) => {
+    const r = pilihDiProyek(isian, pekerja, logAktif)
+    setIsian(r.isian); setDiubah(true); setBerhasil('')
+    setInfo(r.dari.length
+      ? `${nama.get(pekerja)?.nama ?? 'Tukang'} dipindah dari ${r.dari.map(namaProyek).join(', ')} ke ${namaProyek(logAktif)}.`
+      : '')
+  }
+  const lepas = (pekerja: string) => {
+    setIsian(lepasDariProyek(isian, pekerja, logAktif)); setDiubah(true); setBerhasil('')
+    setInfo(mandor.get(pekerja) === logAktif
+      ? `${nama.get(pekerja)?.nama ?? 'Tukang'} dicatat mandor hadir di sini — bila disimpan, dicatat tidak hadir. Laporan mandornya tetap tersimpan.`
+      : '')
+  }
 
   // Menyunting satu baris seorang tukang mengambil alih SELURUH harinya:
   // semua barisnya ikut dikirim, supaya tidak tersisa setengah di laporan
@@ -245,7 +281,7 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
   const simpan = async () => {
     // Baris dari laporan mandor yang tidak disentuh tidak dikirim lagi:
     // catatannya sudah ada di laporan proyeknya.
-    const k = susunKiriman(isian.filter(r => !r.dariMandor), tercatat, id => nama.get(id)?.nama ?? 'tukang ini')
+    const k = susunKiriman(isian.filter(r => !r.dariMandor), tercatat, id => nama.get(id)?.nama ?? 'tukang ini', mandor)
     if (!k.boleh) { setGalat(k.alasan); return }
     setMenyimpan(true); setGalat('')
     try {
@@ -301,7 +337,16 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
             ))}
           </div>
         )}
-        {bolehTulis && (
+        <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
+          {([['proyek', 'Per Proyek', Building2], ['tukang', 'Per Tukang', Users]] as const).map(([m, label, Ikon]) => (
+            <button key={m} data-mode={m} onClick={() => gantiMode(m)}
+              className={`h-8 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 ${
+                mode === m ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+              <Ikon className="w-3.5 h-3.5" /> {label}
+            </button>
+          ))}
+        </div>
+        {bolehTulis && mode === 'tukang' && (
           <div className="grid grid-cols-2 gap-2 pt-0.5">
             <Button size="sm" variant="outline" className="h-8 text-[11px] gap-1.5" disabled={memuat}
               onClick={() => {
@@ -328,10 +373,23 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
             </Button>
           </div>
         )}
-        {info && <p className="text-[11px] text-blue-900 bg-blue-50 border border-blue-200 rounded-lg p-2">{info}</p>}
       </div>
 
-      {tukangAktif(tukang).length > 6 && (
+      {mode === 'proyek' && !memuat && tukangAktif(tukang).length > 0 && (
+        <PilihPerProyek isian={isian} tukang={tukangAktif(tukang)} proyek={proyek} logId={logAktif}
+          perProyek={ringkas.perProyek} bolehTulis={bolehTulis} cari={cari} setCari={setCari}
+          saring={saring} setSaring={setSaring} namaProyek={namaProyek}
+          onProyek={gantiProyek} onPilih={pilih} onLepas={lepas} onGanti={ganti}
+          onKemarin={() => {
+            const r = salinKemarinDiProyek(isian, catatan, tanggal, logAktif)
+            if (!r.dari) { setInfo(`Tidak ada absensi di ${namaProyek(logAktif)} dalam 7 hari terakhir.`); return }
+            if (!r.jumlah) { setInfo(`Yang ${labelTanggal(r.dari)} di sini sudah tercatat semua hari ini.`); return }
+            setIsian(r.isian); setDiubah(true); setBerhasil('')
+            setInfo(`${r.jumlah} tukang yang ${labelTanggal(r.dari)} di ${namaProyek(logAktif)} dipilih. Lepas yang hari ini tidak datang.`)
+          }} />
+      )}
+
+      {mode === 'tukang' && tukangAktif(tukang).length > 6 && (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -353,7 +411,7 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
           <p className="text-xs text-muted-foreground">Belum ada tukang di daftar perusahaan.</p>
           <Button size="sm" onClick={keDataTukang} className="gap-1.5"><Plus className="w-3.5 h-3.5" /> Tambah tukang</Button>
         </div>
-      ) : (
+      ) : mode === 'proyek' ? null : (
         <div className="space-y-2">
           {kelompok.map(([id, rs]) => (
             <KartuAbsen key={id} tukang={nama.get(id)} baris={rs} proyek={proyek} bolehTulis={bolehTulis}
@@ -370,6 +428,12 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
           <FormTukang judul="Tukang baru" onBatal={() => setTambah(false)}
             onSimpan={async d => {
               const t = await absensiTukangApi().tambahTukang(d)
+              // Di mode per proyek, tukang baru langsung dipilih hadir di proyek yang sedang dibuka.
+              setIsian(lama => {
+                const ada = lama.some(r => r.pekerja === t.id) ? lama : [...lama, ...isianAwal([t], catatan, tanggal, proyek)]
+                return mode === 'proyek' && logAktif ? pilihDiProyek(ada, t.id, logAktif).isian : ada
+              })
+              if (mode === 'proyek') { setDiubah(true); setBerhasil('') }
               onTukangBaru(t); setTambah(false)
             }} />
         ) : (
@@ -382,6 +446,7 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
 
       {bolehTulis && !memuat && tukangAktif(tukang).length > 0 && (
         <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 z-40 bg-white rounded-2xl border border-border p-3 shadow-lg space-y-2">
+          {info && <p data-info className="text-[11px] text-blue-900 bg-blue-50 border border-blue-200 rounded-lg p-2">{info}</p>}
           {galat && <p data-galat-absen className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
           {berhasil && (
             <p data-berhasil className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg p-2 flex gap-1.5">
@@ -401,6 +466,148 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
       {!bolehTulis && (
         <p className="text-[11px] text-muted-foreground px-1">Peran Anda hanya bisa melihat. Absensi diisi oleh pengawas, PM, atau manajemen.</p>
       )}
+    </div>
+  )
+}
+
+function PilihPerProyek({
+  isian, tukang, proyek, logId, perProyek, bolehTulis, cari, setCari, saring, setSaring, namaProyek,
+  onProyek, onPilih, onLepas, onGanti, onKemarin,
+}: {
+  isian: IsianHarian[]; tukang: Tukang[]; proyek: ProyekAbsen[]; logId: string
+  perProyek: Array<{ log_id: string; tukang: number }>; bolehTulis: boolean
+  cari: string; setCari: (v: string) => void
+  saring: 'semua' | 'dipilih' | 'bebas'; setSaring: (v: 'semua' | 'dipilih' | 'bebas') => void
+  namaProyek: (id: string) => string
+  onProyek: (id: string) => void; onPilih: (pekerja: string) => void; onLepas: (pekerja: string) => void
+  onGanti: (kunci: string, patch: Partial<IsianHarian>) => void; onKemarin: () => void
+}) {
+  const jumlah = (id: string) => perProyek.find(p => p.log_id === id)?.tukang ?? 0
+  const keadaan = useMemo(() => new Map(tukang.map(t => [t.id, keadaanDiProyek(isian, t.id, logId)])), [isian, tukang, logId])
+  const dipilih = tukang.filter(t => keadaan.get(t.id)?.di).length
+  const bebas = tukang.filter(t => !isian.some(r => r.pekerja === t.id && r.status)).length
+  const q = cari.trim().toLowerCase()
+  const tampil = tukang.filter(t => {
+    const k = keadaan.get(t.id)
+    if (q && !`${t.nama} ${t.peran}`.toLowerCase().includes(q)) return false
+    if (saring === 'dipilih') return !!k?.di
+    if (saring === 'bebas') return !isian.some(r => r.pekerja === t.id && r.status)
+    return true
+  })
+
+  return (
+    <div className="space-y-3">
+      <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
+        <p className="text-[11px] font-bold text-navy">1. Pilih proyek</p>
+        {proyek.length <= 8 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {proyek.map(p => (
+              <button key={p.id} data-proyek={p.id} onClick={() => onProyek(p.id)}
+                className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                  p.id === logId ? 'bg-navy text-white border-navy' : 'bg-white text-navy border-border'}`}>
+                {p.nama}
+                <span className={`text-[10px] px-1.5 rounded-full ${p.id === logId ? 'bg-white/20' : 'bg-slate-100 text-slate-600'}`}>
+                  {jumlah(p.id)}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <select data-pilih-proyek-utama value={logId} onChange={e => onProyek(e.target.value)}
+            className="w-full h-10 rounded-xl border border-border bg-white px-2 text-sm font-semibold text-navy">
+            {proyek.map(p => <option key={p.id} value={p.id}>{p.nama} · {jumlah(p.id)} tukang</option>)}
+          </select>
+        )}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold text-navy">2. Ketuk yang hadir di {namaProyek(logId)}</p>
+            <p className="text-[10px] text-muted-foreground">Yang tidak dipilih berarti tidak hadir di proyek ini.</p>
+          </div>
+          <span data-jumlah-dipilih className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+            {dipilih} hadir
+          </span>
+        </div>
+        {bolehTulis && (
+          <Button size="sm" variant="outline" className="w-full h-8 text-[11px] gap-1.5" onClick={onKemarin}>
+            <UserCheck className="w-3.5 h-3.5" /> Pilih yang kemarin di sini
+          </Button>
+        )}
+        {tukang.length > 6 && (
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari tukang…"
+              className="w-full h-9 rounded-xl border border-border bg-white pl-8 pr-2 text-xs" />
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 rounded-xl p-1">
+          {([['semua', `Semua ${tukang.length}`], ['dipilih', `Dipilih ${dipilih}`], ['bebas', `Belum di mana pun ${bebas}`]] as const).map(([k, label]) => (
+            <button key={k} data-saring={k} onClick={() => setSaring(k)}
+              className={`h-8 rounded-lg text-[10px] font-bold leading-tight ${saring === k ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        {tampil.map(t => {
+          const k = keadaan.get(t.id)!
+          const di = k.di
+          const ket = di ? '' : k.lain.length
+            ? `sudah di ${k.lain.map(l => `${namaProyek(l.log_id)}${l.status === 'setengah' ? ' (½)' : l.status === 'izin' ? ' (izin)' : l.status === 'alpa' ? ' (alpa)' : ''}`).join(', ')}`
+            : k.tidakHadir ? (k.tidakHadir === 'izin' ? 'izin' : 'tidak hadir') : ''
+          return (
+            <div key={t.id} data-pilih-tukang={t.nama}
+              className={`rounded-2xl border p-2.5 transition-colors ${di ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-border'}`}>
+              <button aria-pressed={!!di} disabled={!bolehTulis}
+                onClick={() => (di ? onLepas(t.id) : onPilih(t.id))}
+                className="w-full flex items-center gap-3 text-left">
+                <span className={`w-6 h-6 shrink-0 rounded-lg border-2 flex items-center justify-center ${
+                  di ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 bg-white'}`}>
+                  {di && <Check className="w-4 h-4" strokeWidth={3} />}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-bold text-navy truncate">{t.nama}</span>
+                  <span className="block text-[10px] truncate">
+                    <span className="text-muted-foreground">{t.peran}</span>
+                    {ket && <span className={k.lain.length ? 'text-amber-700' : 'text-slate-500'}>{t.peran ? ' · ' : ''}{ket}</span>}
+                  </span>
+                </span>
+                {di?.dariMandor && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">mandor</span>
+                )}
+              </button>
+              {di && bolehTulis && (
+                <div className="flex items-center justify-between gap-2 mt-2 pl-9">
+                  <div className="grid grid-cols-2 gap-0.5 bg-white rounded-lg p-0.5 border border-emerald-200">
+                    {([['hadir', 'Sehari'], ['setengah', '½ Hari']] as const).map(([st, label]) => (
+                      <button key={st} data-lama={st} onClick={() => onGanti(di.kunci, { status: st })}
+                        className={`h-7 px-2.5 rounded-md text-[10px] font-bold ${
+                          di.status === st ? (st === 'hadir' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white') : 'text-slate-600'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-muted-foreground mr-0.5">Lembur</span>
+                    <button aria-label="Kurangi lembur" disabled={di.lembur <= 0}
+                      onClick={() => onGanti(di.kunci, { lembur: Math.max(0, di.lembur - 1) })}
+                      className="h-7 w-7 rounded-lg border border-border bg-white text-navy disabled:opacity-30">−</button>
+                    <span className="w-9 text-center text-[11px] font-semibold text-navy">{di.lembur} j</span>
+                    <button aria-label="Tambah lembur" disabled={di.lembur >= 12}
+                      onClick={() => onGanti(di.kunci, { lembur: Math.min(12, di.lembur + 1) })}
+                      className="h-7 w-7 rounded-lg border border-border bg-white text-navy disabled:opacity-30">+</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {!tampil.length && <p className="text-center text-xs text-muted-foreground py-4">Tidak ada yang cocok.</p>}
+      </div>
     </div>
   )
 }

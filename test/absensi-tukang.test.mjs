@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import {
   bacaTukang, bacaCatatan, tukangAktif, kunciOrang, hariSebelum, proyekTerakhir, isianAwal,
   sudahTercatat, salinHariSebelumnya, tambahProyekKedua, susunKiriman, ringkasIsian,
+  keadaanDiProyek, pilihDiProyek, lepasDariProyek, mandorHariIni, salinKemarinDiProyek,
   kalimatRingkas, rekapPeriode, rentangPeriode, geserPeriode, calonGanda,
 } from '../src/lib/absensiTukang.ts'
 
@@ -122,6 +123,69 @@ const c = (o) => ({ laporan_id: 'r', sumber: 'absensi_harian', pelapor: 'Budi', 
   assert(r.tukang === 2 && r.perProyek.length === 1 && r.perProyek[0].nama === 'Ruko Pak Soni' && r.alpa === 1 && r.belum === 1, 'ringkasan hari ini')
   assert(kalimatRingkas(r) === '2 tukang · di 1 proyek · 1 alpa · 1 belum diabsen', 'kalimat ringkasan')
   assert(kalimatRingkas(ringkasIsian([], P)) === 'Belum ada yang diabsen.', 'kalimat saat kosong')
+}
+
+// ── 3b. Absen per proyek: masuk ke proyek, pilih siapa yang hadir ─────
+{
+  const nama = id => T.find(t => t.id === id)?.nama ?? id
+  const awal = isianAwal(T, [], '2026-11-23', P)   // semua kosong
+  let isi = awal
+  for (const id of ['yono', 'mario']) isi = pilihDiProyek(isi, id, 'ruko').isian
+  isi = pilihDiProyek(isi, 'adi', 'noble').isian
+  assert(keadaanDiProyek(isi, 'yono', 'ruko').di?.status === 'hadir', 'dipilih di Ruko = hadir di Ruko')
+  assert(keadaanDiProyek(isi, 'adi', 'ruko').di === null && keadaanDiProyek(isi, 'adi', 'ruko').lain[0].log_id === 'noble',
+    'dari layar Ruko: Adi terlihat sedang di Noble Cove')
+  assert(keadaanDiProyek(isi, 'joko', 'ruko').di === null && keadaanDiProyek(isi, 'joko', 'ruko').lain.length === 0, 'Joko belum di mana pun')
+  let k = susunKiriman(isi, new Set(), nama)
+  assert(k.boleh && k.baris.length === 3 && !k.baris.some(b => b.pekerja === 'joko'), 'yang tidak dipilih tidak dicatat apa pun')
+
+  // Memilih orang yang sudah di proyek lain = memindahkannya.
+  const pindah = pilihDiProyek(isi, 'adi', 'ruko')
+  assert(pindah.dari.join() === 'noble', 'pindah: proyek asal disebut')
+  assert(pindah.isian.filter(r => r.pekerja === 'adi').length === 1 && keadaanDiProyek(pindah.isian, 'adi', 'ruko').di,
+    'Adi kini hanya di Ruko — tidak tercatat dua tempat')
+  assert(susunKiriman(pindah.isian, new Set(), nama).boleh, 'hasil pindah langsung bisa disimpan')
+
+  // Memilih ulang yang sudah dipilih: status & lembur tidak direset.
+  const atur = isi.map(r => r.pekerja === 'yono' ? { ...r, status: 'setengah', lembur: 2 } : r)
+  const ulang = pilihDiProyek(atur, 'yono', 'ruko').isian.find(r => r.pekerja === 'yono')
+  assert(ulang.status === 'setengah' && ulang.lembur === 2, 'pilih ulang tidak mengubah ½ hari & lembur')
+
+  // Lepas pilihan.
+  const lepas = lepasDariProyek(isi, 'mario', 'ruko')
+  assert(lepas.filter(r => r.pekerja === 'mario').length === 1 && !lepas.find(r => r.pekerja === 'mario').status, 'dilepas: tidak hadir di Ruko')
+  const dua = tambahProyekKedua(isi, isi.find(r => r.pekerja === 'yono').kunci).map(r => r.pekerja === 'yono' && !r.log_id ? { ...r, log_id: 'noble' } : r)
+  const lepasDua = lepasDariProyek(dua, 'yono', 'ruko')
+  assert(lepasDua.filter(r => r.pekerja === 'yono').length === 1 && lepasDua.find(r => r.pekerja === 'yono').log_id === 'noble',
+    '½ di dua proyek, dilepas dari Ruko: ½ di Noble Cove tetap')
+  const sudah = susunKiriman(lepas, new Set(['mario']), nama)
+  assert(sudah.baris.find(b => b.pekerja === 'mario')?.status === '', 'yang dilepas padahal sudah tersimpan → catatannya dihapus')
+
+  // Dicatat mandor, dilepas kantor → dicatat tidak hadir di proyek mandor.
+  const cat = [c({ tanggal: '2026-11-23', log_id: 'ruko', pekerja: 'mario', nama: 'Mario', status: 'hadir', sumber: 'laporan', pelapor: 'Mandor' })]
+  const m = mandorHariIni(cat, '2026-11-23')
+  assert(m.get('mario') === 'ruko' && !m.has('yono'), 'catatan mandor hari ini dikenali')
+  const dariMandor = isianAwal(T, cat, '2026-11-23', P)
+  assert(keadaanDiProyek(dariMandor, 'mario', 'ruko').di?.dariMandor, 'yang dicatat mandor muncul terpilih, bertanda')
+  const lepasMandor = lepasDariProyek(dariMandor, 'mario', 'ruko')
+  const km = susunKiriman(lepasMandor.filter(r => !r.dariMandor), new Set(), nama, m)
+  assert(km.baris.length === 1 && km.baris[0].status === 'alpa' && km.baris[0].log_id === 'ruko',
+    'dilepas kantor → dicatat tidak hadir; tanpa ini catatan mandor tetap dihitung')
+  assert(!susunKiriman(dariMandor.filter(r => !r.dariMandor), new Set(), nama, m).boleh, 'catatan mandor yang tidak disentuh tidak dikirim ulang')
+
+  // "Yang kemarin di sini".
+  const kemarin = [
+    c({ tanggal: '2026-11-21', log_id: 'ruko', pekerja: 'yono', nama: 'Pak Yono', status: 'hadir' }),
+    c({ tanggal: '2026-11-21', log_id: 'ruko', pekerja: 'joko', nama: 'Joko', status: 'setengah' }),
+    c({ tanggal: '2026-11-21', log_id: 'noble', pekerja: 'mario', nama: 'Mario', status: 'hadir' }),
+  ]
+  const hariIni = pilihDiProyek(isianAwal(T, kemarin, '2026-11-23', P), 'joko', 'noble').isian
+  const sk = salinKemarinDiProyek(hariIni, kemarin, '2026-11-23', 'ruko')
+  assert(sk.dari === '2026-11-21' && sk.jumlah === 1, 'hari kerja terakhir Ruko ditemukan; satu orang dipilih')
+  assert(keadaanDiProyek(sk.isian, 'yono', 'ruko').di && keadaanDiProyek(sk.isian, 'joko', 'noble').di && !keadaanDiProyek(sk.isian, 'mario', 'ruko').di,
+    'Yono dipilih; Joko yang hari ini sudah di Noble tidak ditarik; Mario (kemarin di Noble) tidak ikut')
+  const sn = salinKemarinDiProyek(hariIni, kemarin, '2026-11-23', 'noble')
+  assert(sn.jumlah === 1 && keadaanDiProyek(sn.isian, 'mario', 'noble').di, 'di Noble: Mario (kemarin di sana, hari ini belum ditempatkan) dipilih')
 }
 
 // ── 4. Rekap lintas proyek ───────────────────────────────────────────
