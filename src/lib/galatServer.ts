@@ -85,6 +85,17 @@ export function bacaGalatServer(
       kode, perluMigrasi: false,
     }
   }
+  // Waktu habis DI DALAM database (statement_timeout). Bukan soal sinyal
+  // pembacanya — mengulang biasanya berhasil bila server sedang sibuk; bila
+  // terus terjadi, pekerjaannya memang terlalu berat dan harus diperbaiki di
+  // fungsinya (lihat migration_owner_ringan.sql).
+  if (kode === '57014' || /statement timeout|canceling statement/i.test(pesanAsli)) {
+    return {
+      pesan: 'Server terlalu lama menyiapkan data, jadi permintaannya dihentikan.'
+        + ' Coba lagi sebentar lagi.',
+      kode: kode || '57014', perluMigrasi: false,
+    }
+  }
   if (s === 401) {
     return { pesan: 'Sesi login sudah berakhir. Masuk kembali lalu coba lagi.', kode, perluMigrasi: false }
   }

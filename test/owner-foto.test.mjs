@@ -90,8 +90,8 @@ const tanpaKomentarTs = t => t.split('\n')
   // Kegagalan foto tidak boleh menghapus kegiatan hari itu dari layar.
   assert(/fotoGagal/.test(kode), 'kegagalan mengambil foto punya keadaannya sendiri')
   assert(/gagal dimuat/.test(kode), 'dan disebutkan, bukan berupa ruang kosong')
-  assert(/foto_jumlah \?\? r\.photos\.length/.test(kode),
-    'jumlah foto dibaca dari server, dengan cadangan untuk data lama')
+  assert(/foto_jumlah \?\? \(r\.foto_ada \? -1 : r\.photos\.length\)/.test(kode),
+    'jumlah foto dari server lama, penanda foto_ada dari server baru, dengan cadangan untuk data lama')
 }
 
 // ── 5. Halaman pekerja tidak ikut berubah ───────────────────────────

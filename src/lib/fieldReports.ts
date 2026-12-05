@@ -43,6 +43,12 @@ export interface FieldReport {
    */
   foto_jumlah?: number
   /**
+   * Halaman owner: laporan ini punya foto (diambil saat harinya dibuka).
+   * Dibaca dari ukuran kolomnya, tanpa membaca fotonya — jumlah persisnya
+   * baru diketahui saat fotonya diambil.
+   */
+  foto_ada?: boolean
+  /**
    * Siapa saja yang bekerja hari itu. Opsional: baris laporan yang dibuat
    * sebelum kolomnya ada tidak punya ini sama sekali.
    */

@@ -1,4 +1,8 @@
 -- ============================================================
+-- ⚠ SUDAH DIGANTIKAN oleh migration_owner_ringan.sql.
+--   Bila migration_owner_ringan.sql sudah dijalankan, JANGAN jalankan berkas
+--   ini lagi: fungsinya akan kembali ke versi yang membaca seluruh foto dan
+--   link owner kembali gagal dengan "statement timeout".
 -- PropFS — Absensi tukang TIDAK ikut ke halaman owner
 --
 -- Halaman kalender progres dibuka pemilik proyek lewat link bertoken. Sampai
