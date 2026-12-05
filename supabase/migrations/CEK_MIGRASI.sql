@@ -201,7 +201,8 @@ with penanda(urut, migrasi, keterangan, ada) as (values
   (38, 'migration_owner_tanpa_absensi.sql', 'field_log_by_view_token membuang kolom absensi',
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname = 'field_log_by_view_token'
-                and p.prosrc like '%''absensi''%')),
+                -- versi migration_owner_ringan.sql juga tidak mengirim absensi
+                and (p.prosrc like '%''absensi''%' or p.prosrc like '%foto_ada%'))),
 
   -- Sama: yang berubah tipe kembaliannya, bukan namanya.
   (39, 'migration_po_token_alamat.sql', 'po_get_by_token mengirim alamat pengiriman',
@@ -249,7 +250,8 @@ with penanda(urut, migrasi, keterangan, ada) as (values
   (43, 'migration_owner_foto_perhari.sql', 'halaman owner tidak mengirim semua foto sekaligus',
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname = 'field_log_by_view_token'
-                and p.prosrc like '%foto_jumlah%')
+                -- versi migration_owner_ringan.sql menggantikannya (foto_ada)
+                and (p.prosrc like '%foto_jumlah%' or p.prosrc like '%foto_ada%'))
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public' and p.proname = 'field_log_foto_by_view_token')),
 
@@ -339,6 +341,12 @@ with penanda(urut, migrasi, keterangan, ada) as (values
               where n.nspname = 'public' and p.proname = 'lindungi_kolom_profil'
                 and p.prosrc like '%to_jsonb%')
      and exists (select 1 from pg_trigger where tgname = 'trg_lindungi_kolom_profil' and not tgisinternal)),
+
+  (56, 'migration_owner_ringan.sql', 'link owner tidak membaca seluruh foto (tidak lagi kehabisan waktu)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'field_log_by_view_token'
+                and p.prosrc like '%foto_ada%'
+                and p.prosrc not like '%to_jsonb(r)%')),
 
   (55, 'migration_tukang_tunggal.sql', 'satu data tukang untuk semua proyek & absensi harian lintas proyek',
      to_regclass('public.pekerja') is not null

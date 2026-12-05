@@ -1,4 +1,8 @@
 -- ============================================================
+-- ⚠ SUDAH DIGANTIKAN oleh migration_owner_ringan.sql.
+--   Bila migration_owner_ringan.sql sudah dijalankan, JANGAN jalankan berkas
+--   ini lagi: fungsinya akan kembali ke versi yang membaca seluruh foto dan
+--   link owner kembali gagal dengan "statement timeout".
 -- PropFS — Halaman owner berhenti mengirim seluruh foto sekaligus
 --
 -- CACAT YANG DIPERBAIKI MIGRASI INI.

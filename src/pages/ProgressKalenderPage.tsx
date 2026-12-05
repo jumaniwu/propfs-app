@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { KopPublik, KakiPublik, useBrandingPublik } from '@/components/KopPublik'
-import { Loader2, ChevronLeft, ChevronRight, CalendarDays, ImageIcon } from 'lucide-react'
+import { Loader2, ChevronLeft, ChevronRight, CalendarDays, ImageIcon, RefreshCw } from 'lucide-react'
 import { fieldApi, type FieldReport } from '@/lib/fieldReports'
 import PhotoLightbox from '@/components/PhotoLightbox'
 
@@ -31,7 +31,9 @@ export default function ProgressKalenderPage() {
   const [fotoLoading, setFotoLoading] = useState(false)
   const [fotoGagal, setFotoGagal] = useState('')
 
+  const [percobaan, setPercobaan] = useState(0)
   useEffect(() => {
+    setLoading(true); setError('')
     fieldApi().getOwnerView(token)
       .then(d => {
         setData(d)
@@ -43,7 +45,7 @@ export default function ProgressKalenderPage() {
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false))
-  }, [token])
+  }, [token, percobaan])
 
   // kelompokkan laporan per tanggal (YYYY-MM-DD)
   const byDate = useMemo(() => {
@@ -93,7 +95,15 @@ export default function ProgressKalenderPage() {
           </div>
         )}
         {!loading && !data && (
-          <div className="bg-white rounded-2xl p-8 text-center text-sm text-red-600">{error || 'Tidak ditemukan.'}</div>
+          <div data-galat-owner className="bg-white rounded-2xl p-8 text-center space-y-4">
+            <p className="text-sm text-red-600">{error || 'Tidak ditemukan.'}</p>
+            {error && (
+              <button onClick={() => setPercobaan(n => n + 1)}
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl border border-border text-sm font-semibold text-navy">
+                <RefreshCw className="w-4 h-4" /> Coba lagi
+              </button>
+            )}
+          </div>
         )}
 
         {data && (
@@ -170,7 +180,9 @@ export default function ProgressKalenderPage() {
                     {r.catatan && <p className="text-[11px] text-muted-foreground italic">Catatan: {r.catatan}</p>}
                     {(() => {
                       const fotoHari = foto.get(r.id) ?? r.photos
-                      const jumlah = r.foto_jumlah ?? r.photos.length
+                      // Jumlah persisnya hanya diketahui server lama; server baru
+                      // cukup memberi tahu ADA foto (tanpa membaca fotonya).
+                      const jumlah = r.foto_jumlah ?? (r.foto_ada ? -1 : r.photos.length)
                       if (fotoHari.length > 0) {
                         return (
                           <div className="grid grid-cols-4 gap-1.5">
@@ -184,17 +196,18 @@ export default function ProgressKalenderPage() {
                           </div>
                         )
                       }
-                      if (jumlah < 1) return null
+                      if (jumlah === 0) return null
+                      const sebut = jumlah > 0 ? `${jumlah} foto` : 'foto'
                       // Ada fotonya, hanya belum sampai. Disebutkan apa
                       // adanya — ruang kosong tanpa keterangan terbaca
                       // sebagai "tidak ada foto hari itu".
                       return (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                           {fotoLoading
-                            ? <><Loader2 className="w-3 h-3 animate-spin" /> Memuat {jumlah} foto…</>
+                            ? <><Loader2 className="w-3 h-3 animate-spin" /> Memuat {sebut}…</>
                             : fotoGagal
-                              ? <span className="text-red-600">{jumlah} foto gagal dimuat: {fotoGagal}</span>
-                              : <><ImageIcon className="w-3 h-3" /> {jumlah} foto</>}
+                              ? <span className="text-red-600">{jumlah > 0 ? sebut : 'Foto'} gagal dimuat: {fotoGagal}</span>
+                              : <><ImageIcon className="w-3 h-3" /> {jumlah > 0 ? sebut : 'Ada foto'}</>}
                         </p>
                       )
                     })()}
