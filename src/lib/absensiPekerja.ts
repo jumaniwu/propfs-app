@@ -68,8 +68,8 @@ export interface BarisAbsensi {
 export const STATUS_HADIR: Array<{
   key: StatusHadir; label: string; pendek: string; hok: number; tone: string
 }> = [
-  { key: 'hadir', label: 'Hadir', pendek: 'H', hok: 1, tone: 'bg-emerald-600 text-white border-emerald-600' },
-  { key: 'setengah', label: '½ Hari', pendek: '½', hok: 0.5, tone: 'bg-amber-500 text-white border-amber-500' },
+  { key: 'hadir', label: 'Hadir', pendek: 'H', hok: 1, tone: 'bg-emerald-700 text-white border-emerald-700' },
+  { key: 'setengah', label: '½ Hari', pendek: '½', hok: 0.5, tone: 'bg-amber-700 text-white border-amber-700' },
   { key: 'izin', label: 'Izin', pendek: 'I', hok: 0, tone: 'bg-blue-600 text-white border-blue-600' },
   { key: 'alpa', label: 'Alpa', pendek: 'A', hok: 0, tone: 'bg-red-600 text-white border-red-600' },
 ]

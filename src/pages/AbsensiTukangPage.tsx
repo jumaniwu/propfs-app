@@ -11,7 +11,7 @@
 // ke laporan harian proyek itu, jadi rekap per proyek, laporan harian, dan
 // kalender progres yang sudah ada membaca data yang sama.
 // ============================================================
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Users, CalendarDays, BarChart3, UserCog, Loader2, RefreshCw, ChevronLeft,
@@ -117,40 +117,40 @@ export default function AbsensiTukangPage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-6">
+    <div className="fokus-jelas min-h-screen bg-slate-100 pb-6">
       <div className="bg-navy text-white px-4 py-4">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-white/80 text-xs mb-2">
-          <ArrowLeft className="w-3.5 h-3.5" /> Kembali
+        <button onClick={() => navigate(-1)} className="min-h-11 -my-2 flex items-center gap-1.5 text-white/80 text-xs mb-0 focus-visible:outline-white">
+          <ArrowLeft aria-hidden className="w-3.5 h-3.5" /> Kembali
         </button>
         <div className="flex items-center gap-2">
-          <Users className="w-5 h-5 shrink-0" />
+          <Users aria-hidden className="w-5 h-5 shrink-0" />
           <div className="min-w-0">
             <p className="font-bold text-sm">Absensi Tukang</p>
-            <p className="text-white/70 text-[11px]">Satu daftar tukang untuk semua proyek — pilih lokasi kerjanya tiap hari</p>
+            <p className="text-white/70 text-xs">Satu daftar tukang untuk semua proyek — pilih lokasi kerjanya tiap hari</p>
           </div>
         </div>
       </div>
 
       <div className="max-w-lg mx-auto p-3 space-y-3">
-        <div className="bg-white rounded-2xl border border-border grid grid-cols-3 overflow-hidden">
+        <div role="tablist" aria-label="Bagian absensi tukang" className="bg-white rounded-2xl border border-border grid grid-cols-3 overflow-hidden">
           {([['absen', 'Absen Harian', CalendarDays], ['rekap', 'Rekap', BarChart3], ['tukang', 'Data Tukang', UserCog]] as const)
             .map(([key, label, Ikon]) => (
-              <button key={key} data-tab={key} onClick={() => setTab(key)}
-                className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-bold transition-colors ${
+              <button key={key} data-tab={key} onClick={() => setTab(key)} role="tab" aria-selected={tab === key}
+                className={`min-h-11 flex flex-col items-center gap-1 py-2.5 text-xs font-bold transition-colors ${
                   tab === key ? 'text-navy border-b-2 border-navy bg-navy/5' : 'text-muted-foreground'}`}>
-                <Ikon className="w-4 h-4" />
+                <Ikon aria-hidden className="w-4 h-4" />
                 {label}
               </button>
             ))}
         </div>
 
         {memuat ? (
-          <div className="p-10 flex justify-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>
+          <div className="p-10 flex justify-center text-muted-foreground"><Loader2 aria-hidden className="w-5 h-5 animate-spin" /></div>
         ) : galat ? (
           <div data-galat className="bg-white rounded-2xl border border-rose-200 p-4 space-y-3">
             <p className="text-xs text-rose-800 leading-relaxed break-words">{galat}</p>
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void muat()}>
-              <RefreshCw className="w-3.5 h-3.5" /> Coba lagi
+            <Button size="sm" variant="outline" className="h-11 px-4 gap-1.5" onClick={() => void muat()}>
+              <RefreshCw aria-hidden className="w-3.5 h-3.5" /> Coba lagi
             </Button>
           </div>
         ) : tab === 'absen' ? (
@@ -191,6 +191,15 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
   const [mode, setMode] = useState<'proyek' | 'tukang'>(() => (bacaLaci(KUNCI_MODE) === 'tukang' ? 'tukang' : 'proyek'))
   const [pilihanProyek, setPilihanProyek] = useState(() => bacaLaci(KUNCI_PROYEK))
   const [saring, setSaring] = useState<'semua' | 'dipilih' | 'bebas'>('semua')
+
+  // Bilah Simpan menempel di bawah layar: kontrol yang difokus lewat papan
+  // ketik digulir sampai di atasnya, tidak tertutup (WCAG 2.4.11).
+  useEffect(() => {
+    const akar = document.documentElement
+    const lama = akar.style.scrollPaddingBottom
+    akar.style.scrollPaddingBottom = '11rem'
+    return () => { akar.style.scrollPaddingBottom = lama }
+  }, [])
 
   const tukangRef = useRef(tukang)
   tukangRef.current = tukang
@@ -309,29 +318,29 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
       <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
         <div className="flex items-center gap-2">
           <button aria-label="Hari sebelumnya" onClick={() => pindahTanggal(geserHari(tanggal, -1))}
-            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy">
-            <ChevronLeft className="w-4 h-4" />
+            className="h-11 w-11 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy">
+            <ChevronLeft aria-hidden className="w-4 h-4" />
           </button>
           <label className="flex-1 min-w-0">
             <span className="sr-only">Tanggal absensi</span>
             <input data-tanggal type="date" value={tanggal} max={hariIni}
               onChange={e => pindahTanggal(e.target.value)}
-              className="w-full h-9 rounded-xl border border-border bg-white px-2 text-sm font-semibold text-navy text-center" />
+              className="w-full h-11 rounded-xl border border-border bg-white px-2 text-base font-semibold text-navy text-center" />
           </label>
           <button aria-label="Hari berikutnya" disabled={tanggal >= hariIni}
             onClick={() => pindahTanggal(geserHari(tanggal, 1))}
-            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy disabled:opacity-30">
-            <ChevronRight className="w-4 h-4" />
+            className="h-11 w-11 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy disabled:opacity-30">
+            <ChevronRight aria-hidden className="w-4 h-4" />
           </button>
         </div>
-        <p className="text-[11px] text-center text-muted-foreground">
+        <p className="text-xs text-center text-muted-foreground">
           {labelTanggal(tanggal, true)}{tanggal === hariIni ? ' · hari ini' : ''}
         </p>
         <p data-ringkas className="text-xs font-semibold text-navy text-center">{kalimatRingkas(ringkas)}</p>
         {ringkas.perProyek.length > 0 && (
           <div className="flex flex-wrap gap-1.5 justify-center">
             {ringkas.perProyek.map(p => (
-              <span key={p.log_id} className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <span key={p.log_id} className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                 {p.nama} · {p.tukang} tukang
               </span>
             ))}
@@ -339,25 +348,25 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
         )}
         <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
           {([['proyek', 'Per Proyek', Building2], ['tukang', 'Per Tukang', Users]] as const).map(([m, label, Ikon]) => (
-            <button key={m} data-mode={m} onClick={() => gantiMode(m)}
-              className={`h-8 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 ${
+            <button key={m} data-mode={m} aria-pressed={mode === m} onClick={() => gantiMode(m)}
+              className={`h-11 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${
                 mode === m ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
-              <Ikon className="w-3.5 h-3.5" /> {label}
+              <Ikon aria-hidden className="w-3.5 h-3.5" /> {label}
             </button>
           ))}
         </div>
         {bolehTulis && mode === 'tukang' && (
           <div className="grid grid-cols-2 gap-2 pt-0.5">
-            <Button size="sm" variant="outline" className="h-8 text-[11px] gap-1.5" disabled={memuat}
+            <Button size="sm" variant="outline" className="h-11 text-xs gap-1.5" disabled={memuat}
               onClick={() => {
                 const s = salinHariSebelumnya(isian, catatan, tanggal)
                 if (!s.dari) { setInfo('Tidak ada absensi 7 hari terakhir untuk disalin.'); return }
                 setIsian(s.isian); setDiubah(true)
                 setInfo(`Penempatan disalin dari ${labelTanggal(s.dari)}. Ubah yang pindah, lalu simpan.`)
               }}>
-              <Copy className="w-3.5 h-3.5" /> Salin hari kemarin
+              <Copy aria-hidden className="w-3.5 h-3.5" /> Salin hari kemarin
             </Button>
-            <Button size="sm" variant="outline" className="h-8 text-[11px] gap-1.5" disabled={memuat}
+            <Button size="sm" variant="outline" className="h-11 text-xs gap-1.5" disabled={memuat}
               onClick={() => {
                 const tampil = new Set(kelompok.map(([id]) => id))
                 const kena = isian.filter(r => tampil.has(r.pekerja) && !r.status && r.log_id).map(r => r.kunci)
@@ -369,7 +378,7 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
                 setDiubah(true); setBerhasil('')
                 setInfo(`${kena.length} tukang ditandai hadir di proyek yang terpilih. Periksa, lalu simpan.`)
               }}>
-              <CheckCheck className="w-3.5 h-3.5" /> Hadir semua
+              <CheckCheck aria-hidden className="w-3.5 h-3.5" /> Hadir semua
             </Button>
           </div>
         )}
@@ -392,12 +401,12 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
       {mode === 'tukang' && tukangAktif(tukang).length > 6 && (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari tukang…"
-              className="w-full h-9 rounded-xl border border-border bg-white pl-8 pr-2 text-xs" />
+            <Search aria-hidden className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari tukang…" aria-label="Cari tukang"
+              className="w-full h-11 rounded-xl border border-border bg-white pl-8 pr-2 text-base" />
           </div>
           <button onClick={() => setBelumSaja(v => !v)}
-            className={`h-9 px-3 rounded-xl border text-[11px] font-semibold ${
+            className={`h-11 px-3 rounded-xl border text-xs font-semibold ${
               belumSaja ? 'bg-navy text-white border-navy' : 'bg-white text-navy border-border'}`}>
             Belum diabsen
           </button>
@@ -405,11 +414,11 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
       )}
 
       {memuat ? (
-        <div className="p-8 flex justify-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>
+        <div className="p-8 flex justify-center text-muted-foreground"><Loader2 aria-hidden className="w-5 h-5 animate-spin" /></div>
       ) : !tukangAktif(tukang).length ? (
         <div className="bg-white rounded-2xl border border-border p-4 text-center space-y-2">
           <p className="text-xs text-muted-foreground">Belum ada tukang di daftar perusahaan.</p>
-          <Button size="sm" onClick={keDataTukang} className="gap-1.5"><Plus className="w-3.5 h-3.5" /> Tambah tukang</Button>
+          <Button size="sm" onClick={keDataTukang} className="h-11 px-4 gap-1.5"><Plus aria-hidden className="w-3.5 h-3.5" /> Tambah tukang</Button>
         </div>
       ) : mode === 'proyek' ? null : (
         <div className="space-y-2">
@@ -438,33 +447,35 @@ function TabAbsen({ tukang, proyek, bolehTulis, pelaporAwal, keDataTukang, onTuk
             }} />
         ) : (
           <button data-tambah-tukang onClick={() => setTambah(true)}
-            className="w-full h-10 rounded-2xl border border-dashed border-navy/40 text-navy text-xs font-semibold flex items-center justify-center gap-1.5 bg-white/60">
-            <Plus className="w-3.5 h-3.5" /> Tukang baru hari ini
+            className="w-full h-11 rounded-2xl border border-dashed border-navy/40 text-navy text-xs font-semibold flex items-center justify-center gap-1.5 bg-white/60">
+            <Plus aria-hidden className="w-3.5 h-3.5" /> Tukang baru hari ini
           </button>
         )
       )}
 
       {bolehTulis && !memuat && tukangAktif(tukang).length > 0 && (
         <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 z-40 bg-white rounded-2xl border border-border p-3 shadow-lg space-y-2">
-          {info && <p data-info className="text-[11px] text-blue-900 bg-blue-50 border border-blue-200 rounded-lg p-2">{info}</p>}
-          {galat && <p data-galat-absen className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
+          {info && <p data-info role="status" className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg p-2">{info}</p>}
+          {galat && <p data-galat-absen role="alert" className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
           {berhasil && (
-            <p data-berhasil className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg p-2 flex gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px" /> {berhasil}
+            <p data-berhasil role="status" className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg p-2 flex gap-1.5">
+              <CheckCircle2 aria-hidden className="w-3.5 h-3.5 shrink-0 mt-px" /> {berhasil}
             </p>
           )}
-          <div className="flex items-center gap-2">
+          {/* Boleh turun ke dua baris: di layar sempit atau teks sistem besar,
+              memaksa satu baris membuat halaman bergeser ke samping. */}
+          <div className="flex flex-wrap items-center gap-2">
             <input value={pelapor} onChange={e => setPelapor(e.target.value)} aria-label="Dicatat oleh"
-              placeholder="Dicatat oleh" className="h-10 w-28 shrink-0 rounded-xl border border-border px-2 text-[11px]" />
-            <Button data-simpan className="flex-1 h-10 gap-1.5" disabled={menyimpan} onClick={() => void simpan()}>
-              {menyimpan ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              placeholder="Dicatat oleh" className="h-11 basis-28 grow min-w-0 rounded-xl border border-border px-2 text-base" />
+            <Button data-simpan className="basis-40 grow-[2] min-h-11 h-auto whitespace-normal gap-1.5" disabled={menyimpan} onClick={() => void simpan()}>
+              {menyimpan ? <Loader2 aria-hidden className="w-4 h-4 animate-spin" /> : <CheckCircle2 aria-hidden className="w-4 h-4" />}
               {menyimpan ? 'Menyimpan…' : diubah ? 'Simpan absensi' : 'Simpan'}
             </Button>
           </div>
         </div>
       )}
       {!bolehTulis && (
-        <p className="text-[11px] text-muted-foreground px-1">Peran Anda hanya bisa melihat. Absensi diisi oleh pengawas, PM, atau manajemen.</p>
+        <p className="text-xs text-muted-foreground px-1">Peran Anda hanya bisa melihat. Absensi diisi oleh pengawas, PM, atau manajemen.</p>
       )}
     </div>
   )
@@ -498,23 +509,23 @@ function PilihPerProyek({
   return (
     <div className="space-y-3">
       <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
-        <p className="text-[11px] font-bold text-navy">1. Pilih proyek</p>
+        <p className="text-xs font-bold text-navy">1. Pilih proyek</p>
         {proyek.length <= 8 ? (
           <div className="flex flex-wrap gap-1.5">
             {proyek.map(p => (
-              <button key={p.id} data-proyek={p.id} onClick={() => onProyek(p.id)}
-                className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+              <button key={p.id} data-proyek={p.id} aria-pressed={p.id === logId} onClick={() => onProyek(p.id)}
+                className={`h-11 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
                   p.id === logId ? 'bg-navy text-white border-navy' : 'bg-white text-navy border-border'}`}>
                 {p.nama}
-                <span className={`text-[10px] px-1.5 rounded-full ${p.id === logId ? 'bg-white/20' : 'bg-slate-100 text-slate-600'}`}>
+                <span className={`text-xs px-1.5 rounded-full ${p.id === logId ? 'bg-white/20' : 'bg-slate-100 text-slate-600'}`}>
                   {jumlah(p.id)}
                 </span>
               </button>
             ))}
           </div>
         ) : (
-          <select data-pilih-proyek-utama value={logId} onChange={e => onProyek(e.target.value)}
-            className="w-full h-10 rounded-xl border border-border bg-white px-2 text-sm font-semibold text-navy">
+          <select data-pilih-proyek-utama aria-label="Proyek" value={logId} onChange={e => onProyek(e.target.value)}
+            className="w-full h-11 rounded-xl border border-border bg-white px-2 text-base font-semibold text-navy">
             {proyek.map(p => <option key={p.id} value={p.id}>{p.nama} · {jumlah(p.id)} tukang</option>)}
           </select>
         )}
@@ -523,29 +534,29 @@ function PilihPerProyek({
       <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold text-navy">2. Ketuk yang hadir di {namaProyek(logId)}</p>
-            <p className="text-[10px] text-muted-foreground">Yang tidak dipilih berarti tidak hadir di proyek ini.</p>
+            <p className="text-xs font-bold text-navy">2. Ketuk yang hadir di {namaProyek(logId)}</p>
+            <p className="text-xs text-muted-foreground">Yang tidak dipilih berarti tidak hadir di proyek ini.</p>
           </div>
-          <span data-jumlah-dipilih className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
-            {dipilih} hadir
+          <span data-jumlah-dipilih role="status" aria-atomic="true" className="shrink-0 text-xs font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+            {dipilih} hadir<span className="sr-only"> di {namaProyek(logId)}</span>
           </span>
         </div>
         {bolehTulis && (
-          <Button size="sm" variant="outline" className="w-full h-8 text-[11px] gap-1.5" onClick={onKemarin}>
-            <UserCheck className="w-3.5 h-3.5" /> Pilih yang kemarin di sini
+          <Button size="sm" variant="outline" className="w-full h-11 text-xs gap-1.5" onClick={onKemarin}>
+            <UserCheck aria-hidden className="w-3.5 h-3.5" /> Pilih yang kemarin di sini
           </Button>
         )}
         {tukang.length > 6 && (
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari tukang…"
-              className="w-full h-9 rounded-xl border border-border bg-white pl-8 pr-2 text-xs" />
+            <Search aria-hidden className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari tukang…" aria-label="Cari tukang"
+              className="w-full h-11 rounded-xl border border-border bg-white pl-8 pr-2 text-base" />
           </div>
         )}
         <div className="grid grid-cols-3 gap-1 bg-slate-100 rounded-xl p-1">
           {([['semua', `Semua ${tukang.length}`], ['dipilih', `Dipilih ${dipilih}`], ['bebas', `Belum di mana pun ${bebas}`]] as const).map(([k, label]) => (
-            <button key={k} data-saring={k} onClick={() => setSaring(k)}
-              className={`h-8 rounded-lg text-[10px] font-bold leading-tight ${saring === k ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+            <button key={k} data-saring={k} aria-pressed={saring === k} onClick={() => setSaring(k)}
+              className={`h-11 rounded-lg text-xs font-bold leading-tight ${saring === k ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
               {label}
             </button>
           ))}
@@ -564,42 +575,45 @@ function PilihPerProyek({
               className={`rounded-2xl border p-2.5 transition-colors ${di ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-border'}`}>
               <button aria-pressed={!!di} disabled={!bolehTulis}
                 onClick={() => (di ? onLepas(t.id) : onPilih(t.id))}
-                className="w-full flex items-center gap-3 text-left">
+                className="w-full min-h-11 flex items-center gap-3 text-left">
                 <span className={`w-6 h-6 shrink-0 rounded-lg border-2 flex items-center justify-center ${
                   di ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 bg-white'}`}>
-                  {di && <Check className="w-4 h-4" strokeWidth={3} />}
+                  {di && <Check aria-hidden className="w-4 h-4" strokeWidth={3} />}
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-bold text-navy truncate">{t.nama}</span>
-                  <span className="block text-[10px] truncate">
+                  <span className="block text-sm font-bold text-navy break-words">{t.nama}</span>
+                  <span className="block text-xs break-words">
                     <span className="text-muted-foreground">{t.peran}</span>
                     {ket && <span className={k.lain.length ? 'text-amber-700' : 'text-slate-500'}>{t.peran ? ' · ' : ''}{ket}</span>}
                   </span>
                 </span>
                 {di?.dariMandor && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">mandor</span>
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">mandor</span>
                 )}
               </button>
               {di && bolehTulis && (
-                <div className="flex items-center justify-between gap-2 mt-2 pl-9">
-                  <div className="grid grid-cols-2 gap-0.5 bg-white rounded-lg p-0.5 border border-emerald-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pl-9">
+                  <div className="shrink-0 grid grid-cols-2 gap-0.5 bg-white rounded-lg p-0.5 border border-emerald-200">
                     {([['hadir', 'Sehari'], ['setengah', '½ Hari']] as const).map(([st, label]) => (
-                      <button key={st} data-lama={st} onClick={() => onGanti(di.kunci, { status: st })}
-                        className={`h-7 px-2.5 rounded-md text-[10px] font-bold ${
-                          di.status === st ? (st === 'hadir' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white') : 'text-slate-600'}`}>
+                      <button key={st} data-lama={st} aria-pressed={di.status === st} onClick={() => onGanti(di.kunci, { status: st })}
+                        className={`h-11 px-2.5 rounded-md text-xs font-bold whitespace-nowrap ${
+                          di.status === st ? (st === 'hadir' ? 'bg-emerald-700 text-white' : 'bg-amber-700 text-white') : 'text-slate-600'}`}>
                         {label}
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] text-muted-foreground mr-0.5">Lembur</span>
-                    <button aria-label="Kurangi lembur" disabled={di.lembur <= 0}
-                      onClick={() => onGanti(di.kunci, { lembur: Math.max(0, di.lembur - 1) })}
-                      className="h-7 w-7 rounded-lg border border-border bg-white text-navy disabled:opacity-30">−</button>
-                    <span className="w-9 text-center text-[11px] font-semibold text-navy">{di.lembur} j</span>
-                    <button aria-label="Tambah lembur" disabled={di.lembur >= 12}
-                      onClick={() => onGanti(di.kunci, { lembur: Math.min(12, di.lembur + 1) })}
-                      className="h-7 w-7 rounded-lg border border-border bg-white text-navy disabled:opacity-30">+</button>
+                  {/* Label & pengecek boleh berpisah baris di layar sempit; pengeceknya tetap utuh. */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-xs text-muted-foreground">Lembur</span>
+                    <div className="flex items-center gap-2">
+                      <button aria-label="Kurangi lembur" disabled={di.lembur <= 0}
+                        onClick={() => onGanti(di.kunci, { lembur: Math.max(0, di.lembur - 1) })}
+                        className="h-11 w-11 rounded-lg border border-border bg-white text-navy disabled:opacity-30">−</button>
+                      <span className="w-9 text-center text-xs font-semibold text-navy tabular-nums">{di.lembur} j</span>
+                      <button aria-label="Tambah lembur" disabled={di.lembur >= 12}
+                        onClick={() => onGanti(di.kunci, { lembur: Math.min(12, di.lembur + 1) })}
+                        className="h-11 w-11 rounded-lg border border-border bg-white text-navy disabled:opacity-30">+</button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -622,11 +636,11 @@ function KartuAbsen({ tukang, baris, proyek, bolehTulis, onGanti, onProyekKedua,
     <div data-kartu-tukang className={`bg-white rounded-2xl border p-3 space-y-2 ${terisi ? 'border-emerald-200' : 'border-border'}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-bold text-navy truncate">{tukang?.nama ?? 'Tukang'}</p>
-          {tukang?.peran && <p className="text-[10px] text-muted-foreground truncate">{tukang.peran}</p>}
+          <p className="text-sm font-bold text-navy break-words">{tukang?.nama ?? 'Tukang'}</p>
+          {tukang?.peran && <p className="text-xs text-muted-foreground break-words">{tukang.peran}</p>}
         </div>
         {baris.some(r => r.dariMandor) && (
-          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+          <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
             dari laporan mandor
           </span>
         )}
@@ -634,41 +648,41 @@ function KartuAbsen({ tukang, baris, proyek, bolehTulis, onGanti, onProyekKedua,
       {baris.map((r, i) => (
         <div key={r.kunci} className={`space-y-1.5 ${i > 0 ? 'pt-2 border-t border-dashed border-border' : ''}`}>
           <div className="flex items-center gap-1.5">
-            <select data-pilih-proyek value={r.log_id} disabled={!bolehTulis}
+            <select data-pilih-proyek aria-label={`Proyek ${tukang?.nama ?? 'tukang'}${i > 0 ? ' (kedua)' : ''}`} value={r.log_id} disabled={!bolehTulis}
               onChange={e => onGanti(r.kunci, { log_id: e.target.value })}
-              className={`flex-1 min-w-0 h-9 rounded-xl border bg-white px-2 text-xs font-semibold ${
+              className={`flex-1 min-w-0 h-11 rounded-xl border bg-white px-2 text-base font-semibold ${
                 r.log_id ? 'text-navy border-border' : 'text-muted-foreground border-amber-300'}`}>
               <option value="">— Pilih proyek —</option>
               {proyek.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
             </select>
             {i > 0 && bolehTulis && (
               <button aria-label="Hapus proyek kedua" onClick={() => onHapusBaris(r.kunci)}
-                className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
-                <X className="w-4 h-4" />
+                className="h-11 w-11 shrink-0 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
+                <X aria-hidden className="w-4 h-4" />
               </button>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-4 gap-2">
             {STATUS_HADIR.map(s => (
-              <button key={s.key} data-status={s.key} disabled={!bolehTulis}
+              <button key={s.key} data-status={s.key} disabled={!bolehTulis} aria-pressed={r.status === s.key}
                 onClick={() => onGanti(r.kunci, { status: r.status === s.key ? '' : s.key, lembur: r.status === s.key ? 0 : r.lembur })}
-                className={`h-8 rounded-lg border text-[11px] font-bold transition-colors ${
+                className={`h-11 rounded-lg border text-xs font-bold transition-colors ${
                   r.status === s.key ? s.tone : 'bg-white text-slate-600 border-border'}`}>
                 {s.label}
               </button>
             ))}
           </div>
           {(r.status === 'hadir' || r.status === 'setengah') && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] text-muted-foreground">Lembur</span>
-              <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">Lembur</span>
+              <div className="flex items-center gap-2">
                 <button aria-label="Kurangi lembur" disabled={!bolehTulis || r.lembur <= 0}
                   onClick={() => onGanti(r.kunci, { lembur: Math.max(0, r.lembur - 1) })}
-                  className="h-7 w-7 rounded-lg border border-border text-navy disabled:opacity-30">−</button>
+                  className="h-11 w-11 rounded-lg border border-border text-navy disabled:opacity-30">−</button>
                 <span className="w-12 text-center text-xs font-semibold text-navy">{r.lembur} jam</span>
                 <button aria-label="Tambah lembur" disabled={!bolehTulis || r.lembur >= 12}
                   onClick={() => onGanti(r.kunci, { lembur: Math.min(12, r.lembur + 1) })}
-                  className="h-7 w-7 rounded-lg border border-border text-navy disabled:opacity-30">+</button>
+                  className="h-11 w-11 rounded-lg border border-border text-navy disabled:opacity-30">+</button>
               </div>
             </div>
           )}
@@ -676,8 +690,8 @@ function KartuAbsen({ tukang, baris, proyek, bolehTulis, onGanti, onProyekKedua,
       ))}
       {bolehTulis && baris.length === 1 && proyek.length > 1 && baris[0].status !== 'izin' && baris[0].status !== 'alpa' && (
         <button data-proyek-kedua onClick={() => onProyekKedua(baris[0].kunci)}
-          className="text-[10px] font-semibold text-navy/80 flex items-center gap-1">
-          <Plus className="w-3 h-3" /> Hari ini juga di proyek lain (½ hari)
+          className="min-h-11 text-xs font-semibold text-navy flex items-center gap-1">
+          <Plus aria-hidden className="w-3 h-3" /> Hari ini juga di proyek lain (½ hari)
         </button>
       )}
     </div>
@@ -752,36 +766,36 @@ function TabRekap({ tukang, proyek }: { tukang: Tukang[]; proyek: ProyekAbsen[] 
       <div className="bg-white rounded-2xl border border-border p-3 space-y-2.5">
         <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
           {(['minggu', 'bulan'] as const).map(j => (
-            <button key={j} data-periode={j}
+            <button key={j} data-periode={j} aria-pressed={jenis === j}
               onClick={() => { setJenis(j); setDari(rentangPeriode(j, rentang.dari).dari) }}
-              className={`h-8 rounded-lg text-[11px] font-bold ${jenis === j ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+              className={`h-11 rounded-lg text-xs font-bold ${jenis === j ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
               {j === 'minggu' ? 'Per Minggu' : 'Per Bulan'}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-2">
           <button aria-label="Periode sebelumnya" onClick={() => setDari(geserPeriode(jenis, rentang.dari, -1))}
-            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy">
-            <ChevronLeft className="w-4 h-4" />
+            className="h-11 w-11 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy">
+            <ChevronLeft aria-hidden className="w-4 h-4" />
           </button>
           <p data-label-periode className="flex-1 text-center text-sm font-bold text-navy">{labelPeriode(jenis, rentang.dari, rentang.sampai)}</p>
           <button aria-label="Periode berikutnya" disabled={rentang.sampai >= tanggalHariIni()}
             onClick={() => setDari(geserPeriode(jenis, rentang.dari, 1))}
-            className="h-9 w-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy disabled:opacity-30">
-            <ChevronRight className="w-4 h-4" />
+            className="h-11 w-11 shrink-0 rounded-xl border border-border flex items-center justify-center text-navy disabled:opacity-30">
+            <ChevronRight aria-hidden className="w-4 h-4" />
           </button>
         </div>
-        <select data-filter-proyek value={filter} onChange={e => setFilter(e.target.value)}
-          className="w-full h-9 rounded-xl border border-border bg-white px-2 text-xs font-semibold text-navy">
+        <select data-filter-proyek aria-label="Saring proyek" value={filter} onChange={e => setFilter(e.target.value)}
+          className="w-full h-11 rounded-xl border border-border bg-white px-2 text-base font-semibold text-navy">
           <option value="">Semua proyek</option>
           {proyek.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
         </select>
       </div>
 
       {memuat ? (
-        <div className="p-8 flex justify-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>
+        <div className="p-8 flex justify-center text-muted-foreground"><Loader2 aria-hidden className="w-5 h-5 animate-spin" /></div>
       ) : galat ? (
-        <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-3 break-words">{galat}</p>
+        <p className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-3 break-words">{galat}</p>
       ) : (
         <>
           <div className="grid grid-cols-3 gap-2">
@@ -791,26 +805,26 @@ function TabRekap({ tukang, proyek }: { tukang: Tukang[]; proyek: ProyekAbsen[] 
           </div>
 
           {r.hariGanda > 0 && (
-            <p data-peringatan-ganda className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex gap-1.5 leading-relaxed">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+            <p data-peringatan-ganda className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex gap-1.5 leading-relaxed">
+              <AlertTriangle aria-hidden className="w-3.5 h-3.5 shrink-0 mt-px" />
               <span>{r.hariGanda} hari tercatat lebih dari 1 hari kerja (biasanya mandor dan kantor sama-sama
                 mencatat di proyek berbeda). Dihitung 1 hari, dibagi rata — periksa yang bertanda <b>ganda</b>.</span>
             </p>
           )}
           {r.upahBelumDiisi > 0 && (
-            <p className="text-[11px] text-blue-900 bg-blue-50 border border-blue-200 rounded-xl p-2.5 leading-relaxed">
+            <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-xl p-2.5 leading-relaxed">
               {r.upahBelumDiisi} tukang belum ada upah hariannya, jadi upahnya belum ikut dihitung. Isi di tab <b>Data Tukang</b>.
             </p>
           )}
 
           {!filter && r.proyek.length > 0 && (
             <div className="bg-white rounded-2xl border border-border p-3 space-y-1.5">
-              <p className="text-[11px] font-bold text-navy">Per proyek</p>
+              <p className="text-xs font-bold text-navy">Per proyek</p>
               {r.proyek.map(p => (
                 <button key={p.log_id} onClick={() => setFilter(p.log_id)}
-                  className="w-full flex items-center justify-between gap-2 py-1.5 border-b border-border last:border-0 text-left">
-                  <span className="text-xs text-navy truncate">{p.nama}</span>
-                  <span className="text-[11px] text-muted-foreground shrink-0">
+                  className="w-full min-h-11 flex items-center justify-between gap-2 py-1.5 border-b border-border last:border-0 text-left">
+                  <span className="text-xs text-navy break-words">{p.nama}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">
                     {p.tukang} tukang · {bulat(p.hok)} hari · <b className="text-navy">{rp(p.upah)}</b>
                   </span>
                 </button>
@@ -821,38 +835,39 @@ function TabRekap({ tukang, proyek }: { tukang: Tukang[]; proyek: ProyekAbsen[] 
           <div className="space-y-2">
             {daftar.map(({ t, hok, upah }) => (
               <div key={t.kunci} data-rekap-tukang className="bg-white rounded-2xl border border-border p-3 space-y-1.5">
-                <button className="w-full flex items-start justify-between gap-2 text-left"
+                <button className="w-full min-h-11 flex items-start justify-between gap-2 text-left"
+                  aria-expanded={buka === t.kunci}
                   onClick={() => setBuka(b => (b === t.kunci ? null : t.kunci))}>
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-navy truncate">{t.nama}</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-sm font-bold text-navy break-words">{t.nama}</p>
+                    <p className="text-xs text-muted-foreground">
                       {[t.peran, t.jenis === 'borongan' ? 'borongan' : t.upahHarian ? `${rp(t.upahHarian)}/hari` : 'upah belum diisi']
                         .filter(Boolean).join(' · ')}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-navy">{bulat(hok)} hari</p>
-                    <p className="text-[11px] text-muted-foreground">{t.jenis === 'borongan' ? 'borongan' : rp(upah)}</p>
+                    <p className="text-sm font-bold text-navy tabular-nums">{bulat(hok)} hari</p>
+                    <p className="text-xs text-muted-foreground">{t.jenis === 'borongan' ? 'borongan' : rp(upah)}</p>
                   </div>
                 </button>
                 <div className="flex flex-wrap gap-1">
                   {t.perProyek.map(p => (
-                    <span key={p.log_id} className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                    <span key={p.log_id} className={`text-xs px-2 py-0.5 rounded-full border ${
                       filter && p.log_id !== filter ? 'bg-slate-50 text-slate-400 border-slate-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
                       {p.nama} {bulat(p.hok)}
                     </span>
                   ))}
-                  {t.belumTerdaftar && <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">belum terdaftar</span>}
-                  {t.hariGanda > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">ganda {t.hariGanda}×</span>}
+                  {t.belumTerdaftar && <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">belum terdaftar</span>}
+                  {t.hariGanda > 0 && <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">ganda {t.hariGanda}×</span>}
                 </div>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {[t.hadir && `${t.hadir} hadir`, t.setengah && `${t.setengah} ½ hari`, t.izin && `${t.izin} izin`,
                     t.alpa && `${t.alpa} alpa`, t.jamLembur && `lembur ${bulat(t.jamLembur)} jam`].filter(Boolean).join(' · ')}
                 </p>
                 {buka === t.kunci && (
                   <div data-riwayat className="pt-1.5 border-t border-border space-y-1">
                     {t.hari.map(h => (
-                      <div key={h.tanggal} className="flex items-start justify-between gap-2 text-[11px]">
+                      <div key={h.tanggal} className="flex items-start justify-between gap-2 text-xs">
                         <span className="text-muted-foreground shrink-0 w-24">{labelTanggal(h.tanggal)}</span>
                         <span className="flex-1 text-right text-navy">
                           {h.proyek.map(p => `${p.nama} (${STATUS_HADIR.find(s => s.key === p.status)?.label ?? p.status})`).join(' + ')}
@@ -868,8 +883,8 @@ function TabRekap({ tukang, proyek }: { tukang: Tukang[]; proyek: ProyekAbsen[] 
           </div>
 
           {r.tukang.length > 0 && (
-            <Button variant="outline" className="w-full gap-1.5" onClick={() => void unduh()}>
-              <FileSpreadsheet className="w-4 h-4" /> Unduh Excel
+            <Button variant="outline" className="w-full h-11 gap-1.5" onClick={() => void unduh()}>
+              <FileSpreadsheet aria-hidden className="w-4 h-4" /> Unduh Excel
             </Button>
           )}
         </>
@@ -881,8 +896,8 @@ function TabRekap({ tukang, proyek }: { tukang: Tukang[]; proyek: ProyekAbsen[] 
 function Angka({ label, nilai }: { label: string; nilai: string }) {
   return (
     <div className="bg-white rounded-2xl border border-border p-2.5 text-center">
-      <p className="text-[10px] text-muted-foreground">{label}</p>
-      <p className="text-sm font-bold text-navy truncate">{nilai}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm font-bold text-navy tabular-nums">{nilai}</p>
     </div>
   )
 }
@@ -913,28 +928,28 @@ function TabTukang({ tukang, bolehTulis, bolehGabung, onUbah, onTukangBaru }: {
 
   return (
     <div className="space-y-3">
-      <p className="text-[11px] text-muted-foreground px-1 leading-relaxed">
+      <p className="text-xs text-muted-foreground px-1 leading-relaxed">
         Satu data per orang untuk seluruh perusahaan. Upah dan peran yang diubah di sini ikut berlaku di semua proyek.
       </p>
 
       {ganda.length > 0 && bolehGabung && (
         <div data-calon-ganda className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
-          <p className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
-            <Merge className="w-3.5 h-3.5" /> Mungkin orang yang sama
+          <p className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+            <Merge aria-hidden className="w-3.5 h-3.5" /> Mungkin orang yang sama
           </p>
           {ganda.map(g => (
             <div key={g.map(t => t.id).join()} className="bg-white rounded-xl border border-amber-200 p-2 space-y-1.5">
               <p className="text-xs text-navy">{g.map(t => t.nama).join(' · ')}</p>
               <div className="flex flex-wrap gap-1.5">
                 {g.map(utama => (
-                  <Button key={utama.id} size="sm" variant="outline" className="h-7 text-[10px]"
+                  <Button key={utama.id} size="sm" variant="outline" className="h-11 text-xs"
                     disabled={!!sibuk}
                     onClick={() => {
                       const lain = g.filter(t => t.id !== utama.id)
                       if (!window.confirm(`Gabungkan ${lain.map(t => t.nama).join(', ')} ke "${utama.nama}"?\n\nRiwayat absensinya tetap ada dan dihitung sebagai ${utama.nama}.`)) return
                       void jalankan(`g-${utama.id}`, () => absensiTukangApi().gabung(utama.id, lain.map(t => t.id)))
                     }}>
-                    {sibuk === `g-${utama.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : `Pakai "${utama.nama}"`}
+                    {sibuk === `g-${utama.id}` ? <Loader2 aria-hidden className="w-3 h-3 animate-spin" /> : `Pakai "${utama.nama}"`}
                   </Button>
                 ))}
               </div>
@@ -943,16 +958,16 @@ function TabTukang({ tukang, bolehTulis, bolehGabung, onUbah, onTukangBaru }: {
         </div>
       )}
 
-      {galat && <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-2.5 break-words">{galat}</p>}
+      {galat && <p className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-2.5 break-words">{galat}</p>}
 
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari nama, peran, no. HP…"
-            className="w-full h-9 rounded-xl border border-border bg-white pl-8 pr-2 text-xs" />
+          <Search aria-hidden className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari nama, peran, no. HP…" aria-label="Cari tukang"
+            className="w-full h-11 rounded-xl border border-border bg-white pl-8 pr-2 text-base" />
         </div>
         {bolehTulis && !tambah && (
-          <Button size="sm" className="h-9 gap-1.5" onClick={() => setTambah(true)}><Plus className="w-3.5 h-3.5" /> Tambah</Button>
+          <Button size="sm" className="h-11 gap-1.5" onClick={() => setTambah(true)}><Plus aria-hidden className="w-3.5 h-3.5" /> Tambah</Button>
         )}
       </div>
 
@@ -968,8 +983,8 @@ function TabTukang({ tukang, bolehTulis, bolehGabung, onUbah, onTukangBaru }: {
         ) : (
           <div key={t.id} data-baris-tukang className="bg-white rounded-2xl border border-border p-3 flex items-center gap-2">
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-navy truncate">{t.nama}</p>
-              <p className="text-[10px] text-muted-foreground truncate">
+              <p className="text-sm font-bold text-navy break-words">{t.nama}</p>
+              <p className="text-xs text-muted-foreground break-words">
                 {[t.peran, t.jenis === 'borongan' ? 'Borongan' : t.upah_harian ? `${rp(t.upah_harian)}/hari` : 'Upah belum diisi', t.no_hp]
                   .filter(Boolean).join(' · ')}
               </p>
@@ -977,16 +992,16 @@ function TabTukang({ tukang, bolehTulis, bolehGabung, onUbah, onTukangBaru }: {
             {bolehTulis && (
               <>
                 <button aria-label={`Ubah ${t.nama}`} onClick={() => setSunting(t.id)}
-                  className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-navy">
-                  <Pencil className="w-3.5 h-3.5" />
+                  className="h-11 w-11 rounded-lg border border-border flex items-center justify-center text-navy">
+                  <Pencil aria-hidden className="w-3.5 h-3.5" />
                 </button>
                 <button disabled={!!sibuk}
                   onClick={() => {
                     if (!window.confirm(`Nonaktifkan ${t.nama}? Ia tidak muncul lagi di absen harian. Riwayatnya tetap tersimpan.`)) return
                     void jalankan(`n-${t.id}`, () => absensiTukangApi().ubahTukang(t.id, { aktif: false }))
                   }}
-                  className="h-8 px-2 rounded-lg border border-border text-[10px] font-semibold text-muted-foreground">
-                  {sibuk === `n-${t.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Nonaktif'}
+                  className="h-11 px-2 rounded-lg border border-border text-xs font-semibold text-muted-foreground">
+                  {sibuk === `n-${t.id}` ? <Loader2 aria-hidden className="w-3 h-3 animate-spin" /> : 'Nonaktif'}
                 </button>
               </>
             )}
@@ -997,21 +1012,21 @@ function TabTukang({ tukang, bolehTulis, bolehGabung, onUbah, onTukangBaru }: {
 
       {nonaktif.length > 0 && (
         <div className="space-y-2">
-          <button onClick={() => setLihatNonaktif(v => !v)} className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${lihatNonaktif ? 'rotate-180' : ''}`} />
+          <button onClick={() => setLihatNonaktif(v => !v)} aria-expanded={lihatNonaktif} className="min-h-11 text-xs font-semibold text-muted-foreground flex items-center gap-1">
+            <ChevronDown aria-hidden className={`w-3.5 h-3.5 transition-transform ${lihatNonaktif ? 'rotate-180' : ''}`} />
             Tidak aktif ({nonaktif.length})
           </button>
           {lihatNonaktif && nonaktif.map(t => (
             <div key={t.id} className="bg-white/70 rounded-2xl border border-border p-3 flex items-center gap-2">
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-slate-500 truncate">{t.nama}</p>
-                {t.peran && <p className="text-[10px] text-muted-foreground truncate">{t.peran}</p>}
+                <p className="text-sm text-slate-500 break-words">{t.nama}</p>
+                {t.peran && <p className="text-xs text-muted-foreground break-words">{t.peran}</p>}
               </div>
               {bolehTulis && (
                 <button disabled={!!sibuk}
                   onClick={() => void jalankan(`a-${t.id}`, () => absensiTukangApi().ubahTukang(t.id, { aktif: true }))}
-                  className="h-8 px-2 rounded-lg border border-border text-[10px] font-semibold text-navy">
-                  {sibuk === `a-${t.id}` ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Aktifkan'}
+                  className="h-11 px-2 rounded-lg border border-border text-xs font-semibold text-navy">
+                  {sibuk === `a-${t.id}` ? <Loader2 aria-hidden className="w-3 h-3 animate-spin" /> : 'Aktifkan'}
                 </button>
               )}
             </div>
@@ -1035,9 +1050,11 @@ function FormTukang({ judul, awal, onSimpan, onBatal }: {
   const [catatan, setCatatan] = useState(awal?.catatan ?? '')
   const [sibuk, setSibuk] = useState(false)
   const [galat, setGalat] = useState('')
+  const [galatNama, setGalatNama] = useState('')
+  const idForm = useId()
 
   const kirim = async () => {
-    if (nama.trim().length < 2) { setGalat('Nama minimal 2 huruf.'); return }
+    if (nama.trim().length < 2) { setGalatNama('Nama minimal 2 huruf.'); return }
     setSibuk(true); setGalat('')
     try {
       await onSimpan({
@@ -1052,38 +1069,53 @@ function FormTukang({ judul, awal, onSimpan, onBatal }: {
   return (
     <div data-form-tukang className="bg-white rounded-2xl border border-navy/30 p-3 space-y-2">
       <p className="text-xs font-bold text-navy">{judul}</p>
-      <input data-isi-nama value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama tukang"
-        className="w-full h-9 rounded-xl border border-border px-2.5 text-sm" autoFocus />
+      <label className="block space-y-1">
+        <span className="text-xs font-semibold text-navy">Nama tukang</span>
+        <input data-isi-nama value={nama} onChange={e => { setNama(e.target.value); setGalatNama('') }}
+          aria-invalid={!!galatNama} aria-describedby={galatNama ? `${idForm}-galat-nama` : undefined}
+          className={`w-full h-11 rounded-xl border px-2.5 text-base ${galatNama ? 'border-rose-500' : 'border-border'}`} autoFocus />
+        {galatNama && <span id={`${idForm}-galat-nama`} className="block text-xs text-rose-700">{galatNama}</span>}
+      </label>
       <div className="grid grid-cols-2 gap-2">
-        <input value={peran} onChange={e => setPeran(e.target.value)} placeholder="Peran" list="peran-tukang"
-          className="h-9 rounded-xl border border-border px-2.5 text-xs" />
-        <input value={noHp} onChange={e => setNoHp(e.target.value)} placeholder="No. HP (opsional)" inputMode="tel"
-          className="h-9 rounded-xl border border-border px-2.5 text-xs" />
+        <label className="block space-y-1 min-w-0">
+          <span className="text-xs font-semibold text-navy">Peran</span>
+          <input value={peran} onChange={e => setPeran(e.target.value)} list="peran-tukang"
+            className="w-full h-11 rounded-xl border border-border px-2.5 text-base" />
+        </label>
+        <label className="block space-y-1 min-w-0">
+          <span className="text-xs font-semibold text-navy">No. HP <span className="font-normal text-muted-foreground">(opsional)</span></span>
+          <input value={noHp} onChange={e => setNoHp(e.target.value)} inputMode="tel" autoComplete="tel"
+            className="w-full h-11 rounded-xl border border-border px-2.5 text-base" />
+        </label>
       </div>
       <datalist id="peran-tukang">{PERAN_UMUM.map(p => <option key={p} value={p} />)}</datalist>
-      <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
+      <span id={`${idForm}-jenis`} className="block text-xs font-semibold text-navy">Cara dibayar</span>
+      <div role="group" aria-labelledby={`${idForm}-jenis`} className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
         {(['harian', 'borongan'] as const).map(j => (
-          <button key={j} onClick={() => setJenis(j)}
-            className={`h-8 rounded-lg text-[11px] font-bold ${jenis === j ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
+          <button key={j} type="button" aria-pressed={jenis === j} onClick={() => setJenis(j)}
+            className={`h-11 rounded-lg text-xs font-bold ${jenis === j ? 'bg-white text-navy shadow-sm' : 'text-muted-foreground'}`}>
             {j === 'harian' ? 'Harian' : 'Borongan'}
           </button>
         ))}
       </div>
       {jenis === 'harian' && (
         <label className="flex items-center gap-2">
-          <span className="text-[11px] text-muted-foreground shrink-0">Upah / hari Rp</span>
+          <span className="text-xs font-semibold text-navy shrink-0">Upah / hari Rp</span>
           <input data-isi-upah value={tampilRupiah(upah)} inputMode="numeric" placeholder="0"
             onChange={e => setUpah(Math.min(10_000_000, bacaAngkaRupiah(e.target.value)))}
-            className="flex-1 min-w-0 h-9 rounded-xl border border-border px-2.5 text-sm text-right" />
+            className="flex-1 min-w-0 h-11 rounded-xl border border-border px-2.5 text-base text-right" />
         </label>
       )}
-      <input value={catatan} onChange={e => setCatatan(e.target.value)} placeholder="Catatan (opsional)"
-        className="w-full h-9 rounded-xl border border-border px-2.5 text-xs" />
-      {galat && <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
+      <label className="block space-y-1">
+        <span className="text-xs font-semibold text-navy">Catatan <span className="font-normal text-muted-foreground">(opsional)</span></span>
+        <input value={catatan} onChange={e => setCatatan(e.target.value)}
+          className="w-full h-11 rounded-xl border border-border px-2.5 text-base" />
+      </label>
+      {galat && <p role="alert" className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 break-words">{galat}</p>}
       <div className="flex gap-2 justify-end">
-        <Button size="sm" variant="outline" onClick={onBatal} disabled={sibuk}>Batal</Button>
-        <Button data-simpan-tukang size="sm" onClick={() => void kirim()} disabled={sibuk} className="gap-1.5">
-          {sibuk && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Simpan
+        <Button size="sm" variant="outline" className="h-11 px-4" onClick={onBatal} disabled={sibuk}>Batal</Button>
+        <Button data-simpan-tukang size="sm" onClick={() => void kirim()} disabled={sibuk} className="h-11 px-4 gap-1.5">
+          {sibuk && <Loader2 aria-hidden className="w-3.5 h-3.5 animate-spin" />} Simpan
         </Button>
       </div>
     </div>

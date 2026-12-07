@@ -15,7 +15,7 @@
     --secondary: 210 40% 25%;
     --secondary-foreground: 0 0% 100%;
     --muted: 210 20% 92%;
-    --muted-foreground: 210 15% 50%;
+    --muted-foreground: 210 15% 42%;
     --accent: 39 60% 55%;
     --accent-foreground: 210 50% 5%;
     --destructive: 0 72% 51%;
@@ -81,6 +81,14 @@
 }
 
 @layer components {
+  /* Cincin fokus papan ketik yang terlihat (2px, kontras tinggi) untuk kontrol
+     di dalam .fokus-jelas. :where() menjaga spesifisitasnya rendah, jadi
+     komponen yang punya gaya fokus sendiri (Button) tidak terganggu. */
+  .fokus-jelas :where(button, a, select, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--foreground));
+    outline-offset: 2px;
+  }
+
   /* Input dengan border hijau */
   .input-green {
     @apply border-green-400 focus:border-green-600 focus:ring-green-200;

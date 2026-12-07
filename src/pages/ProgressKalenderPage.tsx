@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { KopPublik, KakiPublik, useBrandingPublik } from '@/components/KopPublik'
-import { Loader2, ChevronLeft, ChevronRight, CalendarDays, ImageIcon, RefreshCw } from 'lucide-react'
+import { Loader2, ChevronLeft, ChevronRight, CalendarDays, ImageIcon, RefreshCw, HardHat } from 'lucide-react'
 import { fieldApi, type FieldReport } from '@/lib/fieldReports'
 import PhotoLightbox from '@/components/PhotoLightbox'
 
@@ -171,7 +171,7 @@ export default function ProgressKalenderPage() {
                 {selectedReports.map(r => (
                   <div key={r.id} className="rounded-xl border border-border p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-navy">👷 {r.pelapor}</p>
+                      <p className="text-xs font-semibold text-navy flex items-center gap-1.5"><HardHat aria-hidden className="w-3.5 h-3.5 shrink-0" /> {r.pelapor}</p>
                       <p className="text-[10px] text-muted-foreground">{r.created_at ? new Date(r.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}</p>
                     </div>
                     <ul className="text-xs text-slate-700 space-y-0.5 list-disc pl-4">
