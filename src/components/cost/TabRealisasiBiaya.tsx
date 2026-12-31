@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useCostStore } from '@/store/costStore'
 import TeksChat from './TeksChat'
 import PanelDariProcurement from './PanelDariProcurement'
+import PanelDariAbsensi from './PanelDariAbsensi'
 import SuntingBiaya from './SuntingBiaya'
 import { terapkanPerubahan, kalimatSunting, MEDAN_BIAYA } from '@/lib/suntingBiaya'
 import {
@@ -761,6 +762,10 @@ export default function TabRealisasiBiaya() {
           onCatat={addRealisasiEntries}
           onSelesai={() => void muatProcurement()}
         />
+
+        {/* Upah yang sudah dihitung Absensi Tukang — ditawarkan, bukan
+            dimasukkan sendiri (lihat PanelDariAbsensi). */}
+        <PanelDariAbsensi namaProyek={projectInfo?.projectName ?? ''} entries={entries} onCatat={addRealisasiEntries} />
 
         {/* Tabs + Transaction list */}
         <div className="bg-white rounded-3xl border border-border flex flex-col lg:flex-1 lg:min-h-0 lg:overflow-hidden">

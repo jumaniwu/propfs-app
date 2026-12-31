@@ -27,6 +27,9 @@ import {
   type SpkDoc, type SpkLingkupItem, type SpkTermin, type SpkPasal, type SpkJenis,
 } from '@/lib/spkApi'
 import { downloadSpkPdf } from '@/lib/spkPdf'
+import { procurementApi } from '@/lib/procurementApi'
+import type { Vendor } from '@/lib/procurement'
+import { pilihanVendorSpk, isiDariVendor } from '@/lib/spkVendor'
 
 const fmt = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`
 
@@ -327,6 +330,17 @@ function SpkFormDialog({ open, jenis, onClose, onSaved, defaultProject, defaultP
   const [vendor, setVendor] = useState('')
   const [wa, setWa] = useState('')
   const [email, setEmail] = useState('')
+  // Daftar vendor Procurement — dipilih untuk mengisi nama/WA/email. Gagal
+  // dimuat = formulir tetap bisa diisi manual seperti sebelumnya.
+  const [daftarVendor, setDaftarVendor] = useState<Vendor[]>([])
+  useEffect(() => {
+    if (!open || isKonsumen) return
+    let batal = false
+    procurementApi().listVendors()
+      .then(v => { if (!batal) setDaftarVendor(pilihanVendorSpk(v)) })
+      .catch(() => { if (!batal) setDaftarVendor([]) })
+    return () => { batal = true }
+  }, [open, isKonsumen])
   const [proyek, setProyek] = useState(defaultProject)
   const [pemberiNama, setPemberiNama] = useState(defaultPemberi)
   const [pemberiJabatan, setPemberiJabatan] = useState('Direktur')
@@ -487,6 +501,19 @@ function SpkFormDialog({ open, jenis, onClose, onSaved, defaultProject, defaultP
                 <Label className="text-xs">
                   {isKonsumen ? 'Konsumen / Pemilik' : 'Pelaksana / Vendor'} — Pihak Kedua <span className="text-red-600">*</span>
                 </Label>
+                {!isKonsumen && daftarVendor.length > 0 && (
+                  <select data-pilih-vendor-spk aria-label="Pilih dari daftar vendor Procurement" value=""
+                    onChange={e => {
+                      const v = daftarVendor.find(x => x.id === e.target.value)
+                      if (!v) return
+                      const isi = isiDariVendor(v, { vendor, wa, email })
+                      setVendor(isi.vendor); setWa(isi.wa); setEmail(isi.email)
+                    }}
+                    className="w-full h-10 rounded-md border border-input bg-white px-2.5 text-base sm:text-sm text-navy">
+                    <option value="">Pilih dari daftar vendor ({daftarVendor.length})…</option>
+                    {daftarVendor.map(v => <option key={v.id} value={v.id}>{v.nama}{v.pic ? ` — ${v.pic}` : ''}</option>)}
+                  </select>
+                )}
                 <Input value={vendor} onChange={e => setVendor(e.target.value)}
                   placeholder={isKonsumen ? 'mis. Bapak Budi (pembeli)' : 'mis. CV Karya Mandiri'} />
               </div>

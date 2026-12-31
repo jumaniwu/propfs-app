@@ -624,7 +624,7 @@ export default function TabLaporanLapangan() {
           ) : tampilan === 'absensi' ? (
             <PanelRekapAbsensi laporan={reports} pekerja={pekerja} namaProyek={openLog.project_name}
               token={openLog.report_token} onUbahUpah={() => openReports(openLog)}
-              galat={reportsError} bukuLain={bukuLain} tersembunyi={tersembunyi} />
+              galat={reportsError} bukuLain={bukuLain} tersembunyi={tersembunyi} logId={openLog.id} />
           ) : reports.length === 0 ? (
             /* Gagal memuat TIDAK boleh terlihat sama dengan belum ada isinya.
                Yang satu berarti datanya mungkin utuh tapi tidak terambil;

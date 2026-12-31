@@ -47,6 +47,7 @@ import { buildReportSheet, reportXlsx } from '@/utils/excel'
 import { getBrandingCache, kopLaporan } from '@/lib/branding'
 import { useAuthStore } from '@/store/authStore'
 import TabHutangPo from '@/components/cost/TabHutangPo'
+import PanelOpnameKeRab from '@/components/cost/PanelOpnameKeRab'
 import { procurementApi } from '@/lib/procurementApi'
 import { penerimaanApi } from '@/lib/penerimaanApi'
 import { roleSaatIni, teamApi, type Workspace } from '@/lib/teamApi'
@@ -166,6 +167,14 @@ export default function TabAkuntan(
     return saringLingkup(semuaRealisasi(), lingkup)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [konsolidasi, lingkupId, projectInfo?.id, realisasiEntries, daftarProyek, biayaUmumEntries])
+
+  // Biaya SEMUA proyek + biaya umum, tanpa saringan lingkup: nota sebuah PO
+  // bisa dicatat di buku proyek mana pun (dipakai Hutang PO).
+  const entriSemua = useMemo(
+    () => [...semuaRealisasi(), ...biayaUmumEntries],
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+    [realisasiEntries, daftarProyek, biayaUmumEntries],
+  )
 
   const pemasukanLingkup = useMemo(
     () => saringLingkup(pemasukanEntries, lingkup),
@@ -402,7 +411,8 @@ export default function TabAkuntan(
       {sub === 'hutang' && (
         hutangMuat
           ? <div className="py-16 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-          : <TabHutangPo pos={pos} dos={dos} bayar={bayarPo} bolehUbah={bolehBayar} onUbah={muatHutang} />
+          : <TabHutangPo pos={pos} dos={dos} bayar={bayarPo} bolehUbah={bolehBayar} onUbah={muatHutang}
+              entriSemua={entriSemua} />
       )}
       {sub === 'labarugi' && <SubLabaRugi labaRugi={labaRugi} neraca={neraca} />}
       {sub === 'pemasukan' && (
@@ -429,7 +439,8 @@ export default function TabAkuntan(
       )}
       {sub === 'opname' && (
         <SubOpname opnames={opnames} loading={opnameLoading} error={opnameError}
-          onReload={loadOpnames} projectName={projectInfo?.projectName ?? ''} />
+          onReload={loadOpnames} projectName={projectInfo?.projectName ?? ''}
+          bolehUbahRab={can(roleSaatIni(workspaces), 'rab', 'tulis')} />
       )}
     </div>
   )
@@ -1058,12 +1069,14 @@ function SubInventori({ inventori, adjustments, onAdd, onDelete, memuat }: {
 }
 
 // ── Sub: Opname ─────────────────────────────────────────────────────────────
-function SubOpname({ opnames, loading, error, onReload, projectName }: {
+function SubOpname({ opnames, loading, error, onReload, projectName, bolehUbahRab }: {
   opnames: OpnameDoc[]
   loading: boolean
   error: string
   onReload: () => void
   projectName: string
+  /** Peran ini boleh mengubah progres item RAB. */
+  bolehUbahRab: boolean
 }) {
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
@@ -1333,6 +1346,7 @@ function SubOpname({ opnames, loading, error, onReload, projectName }: {
                   </tbody>
                 </table>
               </div>
+              <PanelOpnameKeRab key={detail.id} opname={detail} boleh={bolehUbahRab} />
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => {
                   navigator.clipboard?.writeText(opnameFillLink(detail.fill_token))

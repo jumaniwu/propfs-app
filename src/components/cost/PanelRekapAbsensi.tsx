@@ -29,6 +29,7 @@ import {
 } from '@/lib/pekerjaLapangan'
 import { unduhUpahPdf } from '@/lib/upahPdf'
 import { fieldApi } from '@/lib/fieldReports'
+import PeringatanGandaProyek from './PeringatanGandaProyek'
 import { ketikRupiah, selesaiKetik, tampilRupiah } from '@/lib/isianRupiah'
 import { identitasLaporan, getBrandingCache } from '@/lib/branding'
 import { useToast } from '@/hooks/use-toast'
@@ -39,7 +40,7 @@ import {
 export type Lingkup = 'bulanan' | 'mingguan' | 'upahBulan'
 
 export default function PanelRekapAbsensi({
-  laporan, pekerja, namaProyek, token, onUbahUpah, galat, bukuLain, tersembunyi,
+  laporan, pekerja, namaProyek, token, onUbahUpah, galat, bukuLain, tersembunyi, logId,
 }: {
   laporan: SumberAbsensi[]
   /** Daftar pekerja terdaftar — tarif hariannya ada di sini, bukan di absensi. */
@@ -65,6 +66,8 @@ export default function PanelRekapAbsensi({
   bukuLain?: Array<{ nama: string; jumlah: number }>
   /** Jumlah laporan sebenarnya, dihitung lewat jalur yang tidak kena RLS. */
   tersembunyi?: number
+  /** Id buku laporan — dipakai memeriksa tukang yang juga tercatat di proyek lain. */
+  logId?: string
 }) {
   // Dua pertanyaan yang berbeda, jadi dua tampilan:
   //   BULANAN  — siapa masuk berapa hari (HOK). Untuk mengawasi.
@@ -82,6 +85,7 @@ export default function PanelRekapAbsensi({
     () => kelompokPerBulan(berabsensi, l => l.tanggal),
     [berabsensi],
   )
+  const tanggalAbsen = useMemo(() => berabsensi.map(l => l.tanggal), [berabsensi])
   const opsi = useMemo(() => pilihanBulan(kelompok), [kelompok])
 
   // Bulan berjalan yang dibuka lebih dulu — itu yang sedang dihitung orang.
@@ -163,6 +167,7 @@ export default function PanelRekapAbsensi({
     return (
       <div className="space-y-3">
         <PilihLingkup lingkup={lingkup} setLingkup={setLingkup} />
+        <PeringatanGandaProyek logId={logId} tanggal={tanggalAbsen} />
         <RekapUpah periode={lingkup === 'mingguan' ? 'minggu' : 'bulan'}
           laporan={berabsensi} pekerja={pekerja ?? []} namaProyek={namaProyek}
           token={token} onUbahUpah={onUbahUpah} />
@@ -173,6 +178,7 @@ export default function PanelRekapAbsensi({
   return (
     <div className="space-y-3">
       <PilihLingkup lingkup={lingkup} setLingkup={setLingkup} />
+      <PeringatanGandaProyek logId={logId} tanggal={tanggalAbsen} />
 
       {/* Bertumpuk di layar HP. Berdampingan, nama bulannya terpotong di
           tengah — dan "Agustus 2026 (2" bukan pilihan yang bisa dibaca. */}

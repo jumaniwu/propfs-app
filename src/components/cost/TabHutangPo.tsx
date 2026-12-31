@@ -27,6 +27,8 @@ import {
   type DeliveryOrder, type PoPayment, type MetodeBayar, type RingkasTagihan,
 } from '@/lib/penerimaan'
 import type { PurchaseOrder } from '@/lib/procurement'
+import type { RealisasiEntry } from '@/lib/ai-realisasi'
+import { poBelumJadiBiaya, type PoBelumBiaya } from '@/lib/sinkronRealisasi'
 
 const inputCls = 'w-full h-10 rounded-lg border border-input bg-white px-3 text-sm text-navy'
 const fmt = (n: number) => `Rp ${Math.round(n || 0).toLocaleString('id-ID')}`
@@ -34,17 +36,27 @@ const hariIni = () => new Date().toISOString().slice(0, 10)
 
 type Saring = 'perlu_bayar' | 'semua' | 'lunas'
 
-export default function TabHutangPo({ pos, dos, bayar, bolehUbah, onUbah }: {
+export default function TabHutangPo({ pos, dos, bayar, bolehUbah, onUbah, entriSemua }: {
   pos: PurchaseOrder[]
   dos: DeliveryOrder[]
   bayar: PoPayment[]
   bolehUbah: boolean
   onUbah: () => void
+  /**
+   * Biaya SEMUA proyek (dan biaya umum). Dipakai menandai PO yang sudah dibayar
+   * tetapi belum dicatat sebagai biaya. Tidak diisi = tanda itu tidak tampil.
+   */
+  entriSemua?: RealisasiEntry[]
 }) {
   const [saring, setSaring] = useState<Saring>('perlu_bayar')
   const [formPoId, setFormPoId] = useState<string | null>(null)
 
   const h = useMemo(() => ringkasHutang(pos, dos, bayar), [pos, dos, bayar])
+  const belumBiaya = useMemo(
+    () => (entriSemua ? poBelumJadiBiaya(pos, dos, entriSemua, bayar) : new Map<string, PoBelumBiaya>()),
+    [pos, dos, bayar, entriSemua],
+  )
+  const barisBelumBiaya = h.baris.filter(b => belumBiaya.has(b.po.id))
   const terlihat = useMemo(() => {
     if (saring === 'lunas') return h.baris.filter(b => b.statusBayar === 'lunas')
     if (saring === 'perlu_bayar') return h.baris.filter(b => b.statusBayar !== 'lunas')
@@ -84,6 +96,24 @@ export default function TabHutangPo({ pos, dos, bayar, bolehUbah, onUbah }: {
         </p>
       )}
 
+      {barisBelumBiaya.length > 0 && (
+        <div data-po-belum-biaya role="status" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 flex gap-2">
+          <Receipt aria-hidden className="w-4 h-4 shrink-0 mt-px" />
+          <span>
+            <b>{barisBelumBiaya.length} PO sudah dibayar tetapi belum masuk biaya</b>
+            {(() => { const n = barisBelumBiaya.reduce((s, b) => s + (belumBiaya.get(b.po.id)?.nilai ?? 0), 0); return n > 0 ? ` (barang datang senilai ${fmt(n)})` : '' })()}.
+            {' '}Laba Rugi baru menghitungnya setelah dicatat — buka <b>Realisasi Biaya</b> proyeknya, lalu
+            catat dari kotak <b>Sudah ada di Procurement</b>. PO yang ditandai ada di daftar di bawah.
+            {saring !== 'semua' && barisBelumBiaya.some(b => !terlihat.includes(b)) && (
+              <button type="button" onClick={() => setSaring('semua')}
+                className="ml-1 min-h-11 sm:min-h-0 font-bold underline underline-offset-2">
+                Tampilkan semuanya
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+
       <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
         {SARING.map(([key, label, n]) => (
           <button key={key} onClick={() => setSaring(key)}
@@ -116,7 +146,7 @@ export default function TabHutangPo({ pos, dos, bayar, bolehUbah, onUbah }: {
           satuan="tagihan"
           render={b => (
             <KartuTagihan
-              r={b} bayar={bayarMilikPo(b.po.id, bayar)}
+              r={b} bayar={bayarMilikPo(b.po.id, bayar)} belumBiaya={belumBiaya.get(b.po.id)}
               bolehUbah={bolehUbah}
               formTerbuka={formPoId === b.po.id}
               onBukaForm={() => setFormPoId(b.po.id)}
@@ -130,9 +160,10 @@ export default function TabHutangPo({ pos, dos, bayar, bolehUbah, onUbah }: {
   )
 }
 
-function KartuTagihan({ r, bayar, bolehUbah, formTerbuka, onBukaForm, onTutupForm, onUbah }: {
+function KartuTagihan({ r, bayar, bolehUbah, formTerbuka, onBukaForm, onTutupForm, onUbah, belumBiaya }: {
   r: RingkasTagihan
   bayar: PoPayment[]
+  belumBiaya?: PoBelumBiaya
   bolehUbah: boolean
   formTerbuka: boolean
   onBukaForm: () => void
@@ -195,6 +226,15 @@ function KartuTagihan({ r, bayar, bolehUbah, formTerbuka, onBukaForm, onTutupFor
           <p className={`font-bold ${r.sisa > 0 ? 'text-rose-700' : 'text-navy'}`}>{fmt(r.sisa)}</p>
         </div>
       </div>
+
+      {belumBiaya && (
+        <p data-tanda-belum-biaya className="flex items-start gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          <Receipt aria-hidden className="w-3.5 h-3.5 shrink-0 mt-px" />
+          {belumBiaya.alasan === 'nota_belum_dicatat'
+            ? `Belum dicatat di Realisasi Biaya — ${belumBiaya.suratJalan} surat jalan senilai ${fmt(belumBiaya.nilai)}.`
+            : 'Sudah lunas, tetapi penerimaan barangnya belum dicatat — biayanya belum masuk Realisasi.'}
+        </p>
+      )}
 
       {/* Kelebihan bayar dikatakan, tidak ditelan diam-diam oleh "Sisa Rp 0". */}
       {r.lebih > 0 && (
