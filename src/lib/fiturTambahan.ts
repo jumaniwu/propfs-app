@@ -40,6 +40,17 @@ export const JELAS_MODE: Record<ModeFitur, string> = {
 export const MODE_BAWAAN: ModeFitur = 'internal'
 
 /**
+ * Bawaan khusus untuk fitur yang SUDAH dipakai semua pelanggan sebelum bisa
+ * diatur dari backend. Tanpa ini, menambahkan sakelarnya saja sudah
+ * menyembunyikan fitur itu dari pelanggan (bawaan umum 'internal'). Dengan
+ * ini tidak ada yang berubah sampai superadmin sendiri menggeser setelannya.
+ */
+export const BAWAAN_FITUR: Record<string, ModeFitur> = {
+  ai_architect: 'semua',
+  marcom: 'semua',
+}
+
+/**
  * Baca satu nilai mode dari setelan backend.
  *
  * Nilai apa pun yang tidak dikenali dikembalikan ke bawaan, bukan dianggap
@@ -94,7 +105,7 @@ export function fiturTerlihat(mode: ModeFitur, pemakai: KeadaanPemakai = {}): bo
 
 /** Mode sebuah fitur dari peta setelan, lengkap dengan bawaannya. */
 export function modeFitur(peta: Record<string, ModeFitur> | undefined, kunci: string): ModeFitur {
-  return peta?.[kunci] ?? MODE_BAWAAN
+  return peta?.[kunci] ?? BAWAAN_FITUR[kunci] ?? MODE_BAWAAN
 }
 
 /**

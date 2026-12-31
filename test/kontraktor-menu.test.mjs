@@ -51,7 +51,8 @@ assert(item('procurement')?.path === '/kontraktor/procurement', 'Procurement men
 // Feasibility Study turun dari produk terpisah menjadi fitur tambahan di sini.
 assert(item('feasibility')?.path === '/dashboard', 'Feasibility Study memakai halaman lamanya')
 assert(item('feasibility')?.tambahan === 'fs_module', 'Feasibility Study digerbangi setelan backend')
-assert(MENU_ITEMS.filter(i => i.tambahan).length === 1, 'baru satu fitur tambahan')
+assert(MENU_ITEMS.filter(i => i.tambahan).map(i => i.tambahan).sort().join() === 'ai_architect,fs_module,marcom',
+  'fitur tambahan yang bisa diatur dari backend: Feasibility Study, AI Architect, AI Marcom')
 
 // Cari Leads: form publik untuk calon konsumen.
 assert(item('leads')?.path === '/kontraktor/leads', 'Cari Leads menuju halamannya sendiri')

@@ -35,6 +35,16 @@ const FITUR_TAMBAHAN: { key: string; label: string; desc: string }[] = [
     label: 'Feasibility Study',
     desc: 'Analisa kelayakan proyek. Dulu produk terpisah dengan menunya sendiri di navigasi bawah; sekarang jadi satu ikon di dalam Kontraktor AI.',
   },
+  {
+    key: 'ai_architect',
+    label: 'AI Architect',
+    desc: 'Rancang siteplan / layout kavling dan render 3D dengan AI (menu Proyek → AI Architect). Bila dimatikan, menunya hilang dan alamat /siteplan dialihkan ke beranda.',
+  },
+  {
+    key: 'marcom',
+    label: 'AI Marcom',
+    desc: 'Buat materi promosi media sosial dari foto proyek (menu Tim & Pemasaran → Marcom). Bila dimatikan, menunya hilang dan alamat halamannya dialihkan ke beranda.',
+  },
 ]
 
 export default function AdminSettings() {

@@ -13,6 +13,7 @@ import { KUNCI_SESI } from '@/lib/supabase'
 import { mulaiJam, lamaJam } from '@/lib/muatHasil'
 import { diAndroid } from '@/lib/unduhBerkas'
 import type { AppFeature } from '@/lib/supabase'
+import { fiturTerlihat, modeFitur } from '@/lib/fiturTambahan'
 
 /** Beranda sesi tim: karyawan selalu mendarat di modul Kontraktor AI. */
 const HOME_TIM = '/kontraktor'
@@ -239,6 +240,20 @@ export function AdminRoute({ children }: Props) {
   const beranda = useRutaMasuk()
   if (usePenahanGerbang(isLoading)) return <Spinner />
   if (!user || profile?.role !== 'superadmin') return <Navigate to={beranda} replace />
+  return <>{children}</>
+}
+
+/**
+ * Halaman fitur tambahan (Admin → Pengaturan → Fitur Tambahan). Menyembunyikan
+ * menunya saja belum cukup: tautan lama & alamat yang diketik langsung masih
+ * bisa membuka halamannya. Penjaga ini dipasang DI DALAM penjaga login/paket,
+ * jadi profil (superadmin atau bukan) sudah termuat saat diperiksa.
+ */
+export function TambahanRoute({ children, kunci }: { children: React.ReactNode; kunci: string }) {
+  const { profile, fiturTambahan } = useAuthStore()
+  const beranda = useRutaMasuk()
+  const superadmin = profile?.role === 'superadmin'
+  if (!fiturTerlihat(modeFitur(fiturTambahan, kunci), { superadmin })) return <Navigate to={beranda} replace />
   return <>{children}</>
 }
 
