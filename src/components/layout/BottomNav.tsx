@@ -42,6 +42,9 @@ export default function BottomNav() {
   if (!visible) return null
 
   const aktif = itemAktif(ITEM_NAV, location.pathname)
+  // Di halaman sistem kontraktor navigasi ini berada di luar kerangkanya,
+  // jadi temanya dipasang di sini supaya warnanya sama dengan kerangka.
+  const temaKontraktor = /^\/(kontraktor|cost-control)(\/|$)/.test(location.pathname)
 
   return (
     <>
@@ -49,7 +52,7 @@ export default function BottomNav() {
       <div aria-hidden className="h-16 lg:hidden" />
       <nav
         aria-label="Navigasi utama"
-        className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-white dark:bg-navy border-t border-border shadow-[0_-2px_10px_rgba(13,27,42,0.08)] pb-[env(safe-area-inset-bottom)]"
+        className={`${temaKontraktor ? 'tema-kontraktor ' : ''}fixed bottom-0 inset-x-0 z-50 lg:hidden bg-white dark:bg-navy border-t border-border shadow-[0_-2px_10px_rgba(13,27,42,0.08)] pb-[env(safe-area-inset-bottom)]`}
       >
         <div className="h-16 grid" style={{ gridTemplateColumns: `repeat(${ITEM_NAV.length}, minmax(0, 1fr))` }}>
           {ITEM_NAV.map(item => {

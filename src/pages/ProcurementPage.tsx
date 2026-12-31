@@ -183,7 +183,7 @@ export default function ProcurementPage() {
         kembaliKe="/kontraktor"
         aksi={
           <Button onClick={() => muat()} variant="outline" size="sm"
-            className="gap-1.5 bg-white/10 text-white border-white/20 hover:bg-white/20">
+            className="gap-1.5 h-11 px-3.5 bg-white text-navy border-border hover:bg-slate-50">
             <RefreshCw className={`w-3.5 h-3.5 ${memuat ? 'animate-spin' : ''}`} /> Muat Ulang
           </Button>
         }

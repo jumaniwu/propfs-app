@@ -92,11 +92,12 @@ export default function KonsolidasiPage() {
       {/* Header */}
       <KontraktorHeader
         judul="Laporan Konsolidasi"
+        lebarMaks="max-w-6xl"
         subjudul={`Gabungan ${baris.length} lingkup · seluruh proyek dalam satu laporan`}
         kembaliKe="/kontraktor"
         aksi={
           <Button onClick={exportExcel} variant="outline"
-            className="gap-2 font-bold bg-white text-navy hover:bg-white/90 border-0 w-full sm:w-auto">
+            className="gap-2 h-11 px-4 font-semibold w-full sm:w-auto">
             <Download className="w-4 h-4" /> Export Excel
           </Button>
         }

@@ -8,11 +8,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        navy:      '#0D1B2A',
-        steel:     '#1B3A5C',
-        gold:      '#C9A84C',
-        'gold-lt': '#FAF0D0',
-        cream:     '#F5F0E8',
+        // Warna merek lewat variabel CSS. Nilai bawaannya (index.css, :root)
+        // SAMA PERSIS dengan nilai heksa lama, jadi halaman di luar sistem
+        // kontraktor tidak berubah. Di dalam `.tema-kontraktor` variabelnya
+        // ditimpa ke tema keluarga "One" (design-system/kontraktor/MASTER.md).
+        navy:      'rgb(var(--c-navy) / <alpha-value>)',
+        steel:     'rgb(var(--c-steel) / <alpha-value>)',
+        gold:      'rgb(var(--c-gold) / <alpha-value>)',
+        'gold-lt': 'rgb(var(--c-gold-lt) / <alpha-value>)',
+        cream:     'rgb(var(--c-cream) / <alpha-value>)',
         'green-dk': '#1B5E20',
         'green-lt': '#E8F5E9',
         'red-dk':   '#B71C1C',
@@ -66,9 +70,11 @@ export default {
         },
       },
       fontFamily: {
-        serif:  ['Playfair Display', 'Georgia', 'serif'],
-        sans:   ['DM Sans', 'system-ui', 'sans-serif'],
-        mono:   ['DM Mono', 'Courier New', 'monospace'],
+        // Sama: bawaannya Playfair/DM Sans seperti dulu; tema kontraktor
+        // memakai Fira Sans + Fira Code.
+        serif:  ['var(--font-serif)', 'Georgia', 'serif'],
+        sans:   ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        mono:   ['var(--font-mono)', 'Courier New', 'monospace'],
       },
       borderRadius: {
         lg: 'var(--radius)',

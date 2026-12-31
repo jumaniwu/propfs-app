@@ -172,7 +172,7 @@ export default function LeadsPage() {
         kembaliKe="/kontraktor"
         aksi={
           <button onClick={() => void muat()} aria-label="Muat ulang"
-            className="w-9 h-9 rounded-xl bg-white/10 border border-white/20 text-white flex items-center justify-center">
+            className="w-11 h-11 rounded-xl bg-white border border-border text-navy hover:bg-slate-50 flex items-center justify-center">
             <RefreshCw className={`w-4 h-4 ${memuat ? 'animate-spin' : ''}`} />
           </button>
         }

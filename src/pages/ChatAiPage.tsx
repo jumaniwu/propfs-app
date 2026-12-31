@@ -322,7 +322,7 @@ export default function ChatAiPage() {
             aria-label="Pilih proyek"
             value={projectInfo?.id ?? ''}
             onChange={e => { if (e.target.value) loadProject(e.target.value) }}
-            className="w-full sm:w-auto max-w-[240px] bg-white/10 text-white text-xs font-bold rounded-xl px-3 h-9 border border-white/20">
+            className="w-full sm:w-auto max-w-[280px] bg-white text-navy text-base sm:text-sm font-medium rounded-lg px-3 h-11 border border-border">
             {!projectInfo && <option value="" className="text-navy">Pilih proyek…</option>}
             {urut.map(p => (
               <option key={p.info.id} value={p.info.id} className="text-navy">{p.info.projectName}</option>

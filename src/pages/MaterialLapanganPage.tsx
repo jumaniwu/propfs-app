@@ -172,17 +172,17 @@ export default function MaterialLapanganPage() {
         judul="Material Lapangan"
         subjudul={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <PilihProyek izinkanSemua nilai={lingkup} onPilih={setLingkup} />
-          <span className="text-white/60">Penggunaan, permintaan, dan kekurangan material</span>
+          <span>Penggunaan, permintaan, dan kekurangan material</span>
         </span>}
         kembaliKe="/kontraktor"
         aksi={
           <div className="flex gap-2">
             <Button onClick={muat} variant="outline" size="sm"
-              className="gap-1.5 bg-white/10 text-white border-white/20 hover:bg-white/20">
+              className="gap-1.5 h-11 px-3.5 bg-white text-navy border-border hover:bg-slate-50">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Muat Ulang
             </Button>
             <Button onClick={exportExcel} variant="outline" size="sm"
-              className="gap-1.5 font-bold bg-white text-navy hover:bg-white/90 border-0">
+              className="gap-1.5 h-11 px-3.5 font-semibold bg-white text-navy border-border hover:bg-slate-50">
               <Download className="w-3.5 h-3.5" /> Excel
             </Button>
           </div>

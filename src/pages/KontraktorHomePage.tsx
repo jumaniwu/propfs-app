@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Search, Eye, EyeOff, Plus, ChevronRight, ArrowRight,
-  Building2, MapPin, X, ReceiptIcon, Info, MessageSquare,
+  Building2, MapPin, X, ReceiptIcon, Info, MessageSquare, Wallet, TrendingUp, Gauge, FolderOpen,
 } from 'lucide-react'
 import KontraktorHeader from '@/components/cost/KontraktorHeader'
 import HomePanelLapangan from '@/components/cost/HomePanelLapangan'
@@ -19,12 +19,13 @@ import {
   MENU_ITEMS, KATEGORI, cariMenu, targetUrl, butuhProyek,
   type MenuItem, type MenuKategori,
 } from '@/lib/kontraktorMenu'
+import { saringMenuKontraktor } from '@/lib/navKontraktor'
+import { MEREK_KONTRAKTOR } from '@/lib/merekKontraktor'
 import {
   teamApi, getWorkspaceOwner, setWorkspaceOwner, roleSaatIni, sesiTim, type Workspace,
 } from '@/lib/teamApi'
 import { aksesLewatPerusahaan } from '@/lib/teamLogin'
-import { can, MENU_KE_MODUL, ROLES } from '@/lib/teamRoles'
-import { saringTambahan } from '@/lib/fiturTambahan'
+import { ROLES } from '@/lib/teamRoles'
 import { useBuatProyek } from '@/hooks/useBuatProyek'
 import CreateProjectModal from '@/components/cost/CreateProjectModal'
 import StatusSinkron from '@/components/cost/StatusSinkron'
@@ -122,22 +123,26 @@ export default function KontraktorHomePage() {
   )
 
   const menuTersaring = useMemo(() => {
-    // Fitur tambahan disaring lebih dulu: yang belum dirilis tidak boleh sampai
-    // ke pemeriksaan paket, karena pemeriksaan itu sendiri sudah bocor
-    // (superadmin selalu lolos) dan akan memunculkannya untuk orang yang salah.
-    const byTambahan = saringTambahan(MENU_ITEMS, fiturTambahan, kunci => ({
-      superadmin,
-      berlangganan: kunci === 'fs_module' ? isFeatureEnabled('fs_module') : undefined,
-    }))
-    const byFeature = byTambahan.filter(i => i.tambahan || !i.feature || isFeatureEnabled(i.feature))
-    // saring sesuai role pada workspace aktif (pemilik sendiri = akses penuh)
-    const byRole = byFeature.filter(i => {
-      const modul = MENU_KE_MODUL[i.key]
-      return !modul || can(role, modul, 'baca')
-    })
+    // Fitur tambahan → paket langganan → peran: lib/navKontraktor.ts, dipakai
+    // juga oleh sidebar, supaya keduanya tidak pernah berbeda daftar.
+    const byRole = saringMenuKontraktor(MENU_ITEMS, { fiturTambahan, superadmin, isFeatureEnabled, role })
     const byKategori = kategori === 'semua' ? byRole : byRole.filter(i => i.kategori === kategori)
     return cariMenu(byKategori, q)
   }, [kategori, q, isFeatureEnabled, role, fiturTambahan, superadmin])
+
+  // Angka ringkasan seluruh proyek — dihitung dari data yang sudah dimuat.
+  const kpi = useMemo(() => {
+    let rab = 0, realisasi = 0, bobot = 0
+    for (const p of urut) {
+      const r = ringkasProyek(p)
+      rab += r.rab; realisasi += r.realisasi; bobot += r.progress * r.rab
+    }
+    return {
+      proyek: urut.length, rab, realisasi,
+      terpakaiPct: rab > 0 ? (realisasi / rab) * 100 : 0,
+      progress: rab > 0 ? bobot / rab : 0,
+    }
+  }, [urut])
 
   function bukaMenu(item: MenuItem, projectId?: string) {
     if (butuhProyek(item)) {
@@ -219,198 +224,210 @@ export default function KontraktorHomePage() {
     )
   }
 
+  const namaDepan = (profile?.full_name || 'Rekan').split(' ')[0]
+  const sembunyi = (v: string) => (hideAmount ? 'Rp ••••••' : v)
+
   return (
-    <div className="min-h-screen bg-slate-100/70">
-      {/* ══ HEADER — komponen yang sama dipakai seluruh halaman Kontraktor AI ══ */}
+    <div className="pb-10">
       <KontraktorHeader
-        pbExtra
+        judul={`${salam()}, ${namaDepan}`}
+        subjudul="Ringkasan seluruh proyek Anda hari ini"
         identitas={timSession ? (
           // sesi tim dikunci ke satu perusahaan — tidak ada penukar workspace
-          <p className="mt-0.5 text-[11px] text-white/70">
+          <p className="mt-1 text-sm text-muted-foreground">
             {wsAktif?.perusahaan || 'Perusahaan'} · {ROLES.find(r => r.key === role)?.label ?? role}
           </p>
         ) : workspaces.length > 0 ? (
           // pengguna ini anggota tim di perusahaan lain → bisa berpindah workspace
-          <select
-            value={wsOwner ?? ''} onChange={e => gantiWorkspace(e.target.value || null)}
-            aria-label="Pilih workspace"
-            className="mt-0.5 bg-white/10 text-white/90 text-[11px] rounded-lg px-2 py-1 max-w-[210px] border border-white/20">
-            <option value="" className="text-navy">Workspace Saya</option>
-            {workspaces.map(w => (
-              <option key={w.owner_id} value={w.owner_id} className="text-navy">
-                {w.perusahaan || w.nama || 'Perusahaan'} ({ROLES.find(r => r.key === w.role)?.label ?? w.role})
-              </option>
-            ))}
-          </select>
+          <label className="mt-2 inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <span>Workspace</span>
+            <select
+              value={wsOwner ?? ''} onChange={e => gantiWorkspace(e.target.value || null)}
+              className="h-11 sm:h-9 rounded-lg border border-border bg-white text-navy text-base sm:text-sm px-2 max-w-[240px]">
+              <option value="">Workspace Saya</option>
+              {workspaces.map(w => (
+                <option key={w.owner_id} value={w.owner_id}>
+                  {w.perusahaan || w.nama || 'Perusahaan'} ({ROLES.find(r => r.key === w.role)?.label ?? w.role})
+                </option>
+              ))}
+            </select>
+          </label>
         ) : undefined}
-      >
-        {/* Search + pintasan Chat AI. Chat AI diletakkan di sini, bukan di grid
-            ikon, karena ia bukan modul melainkan cara memakai semua modul. */}
-        <div className="mt-4 flex gap-2">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={q} onChange={e => setQ(e.target.value)}
-              placeholder="Cari menu, proyek, laporan…"
-              className="w-full h-11 pl-11 pr-4 rounded-full bg-white text-navy text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-gold"
-            />
+        aksi={
+          <div className="flex gap-2">
+            {/* Chat AI bukan modul, melainkan cara memakai semua modul. */}
+            <button onClick={() => navigate('/kontraktor/chat')}
+              title="Chat AI — catat nota, pemasukan, & pembayaran sekaligus"
+              className="flex-1 sm:flex-none h-11 px-4 rounded-lg border border-border bg-white text-navy text-sm font-medium flex items-center justify-center gap-2 hover:bg-slate-50 transition-colors">
+              <MessageSquare aria-hidden className="w-4 h-4" /> Chat AI
+            </button>
+            <button onClick={buatProyek.mulai}
+              className="flex-1 sm:flex-none h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold flex items-center justify-center gap-2 hover:bg-orange-800 transition-colors">
+              <Plus aria-hidden className="w-4 h-4" /> Proyek baru
+            </button>
           </div>
-          <button onClick={() => navigate('/kontraktor/chat')}
-            title="Chat AI — catat nota, pemasukan, & pembayaran sekaligus"
-            className="h-11 px-4 shrink-0 rounded-full bg-gold text-navy text-xs font-black flex items-center gap-1.5 hover:brightness-105 transition">
-            <MessageSquare className="w-4 h-4" /> Chat AI
-          </button>
-        </div>
+        }
+      />
 
-        <p className="mt-4 text-sm text-white/80">
-          {salam()}, <span className="font-bold text-white">{(profile?.full_name || 'Rekan').split(' ')[0]}</span>!
-        </p>
-      </KontraktorHeader>
-
-      {/* ══ KONTEN (naik menimpa header) ═════════════════════════════════ */}
-      <div className="max-w-5xl mx-auto px-4 -mt-14 pb-10 space-y-5">
-
-        {/* ── Kartu proyek (carousel) ─────────────────────────────────── */}
-        <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-1 -mx-4 px-4 scrollbar-none">
-          {urut.map(p => {
-            const s = ringkasProyek(p)
-            const aktif = p.info.id === proyekAktif?.info.id
-            return (
-              <div key={p.info.id}
-                className={`snap-start shrink-0 w-[86%] sm:w-[340px] rounded-2xl bg-white p-4 shadow-lg border transition-colors ${
-                  aktif ? 'border-gold' : 'border-transparent'}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-bold text-navy text-sm truncate">{p.info.projectName}</p>
-                    <p className="text-[11px] text-muted-foreground flex items-center gap-1 truncate">
-                      <MapPin className="w-3 h-3 shrink-0" />{p.info.location || 'Lokasi belum diisi'}
-                    </p>
-                  </div>
-                  <span className="text-[9px] font-black uppercase tracking-wider bg-navy/8 text-navy px-2 py-1 rounded-full shrink-0">
-                    {p.info.type || 'Proyek'}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-end justify-between">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">Nilai RAB</p>
-                    <p className="font-bold text-navy text-xl tracking-tight tabular-nums">
-                      {hideAmount ? 'Rp ••••••' : rpRingkas(s.rab)}
-                    </p>
-                  </div>
-                  <button onClick={toggleAmount} className="text-muted-foreground hover:text-navy p-1">
-                    {hideAmount ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-
-                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="rounded-lg bg-slate-50 p-2">
-                    <p className="text-muted-foreground">Realisasi</p>
-                    <p className="font-bold text-navy">{hideAmount ? '••••' : rpRingkas(s.realisasi)}</p>
-                  </div>
-                  <div className="rounded-lg bg-slate-50 p-2">
-                    <p className="text-muted-foreground">Terpakai</p>
-                    <p className="font-bold text-navy">{s.terpakaiPct.toFixed(1)}%</p>
-                  </div>
-                </div>
-
-                <div className="mt-2.5">
-                  <div className="flex justify-between text-[10px] font-semibold mb-1">
-                    <span className="text-muted-foreground">Progress fisik</span>
-                    <span className={s.deviasi >= 0 ? 'text-emerald-600' : 'text-red-600'}>
-                      {s.progress.toFixed(1)}% ({s.deviasi >= 0 ? '+' : ''}{s.deviasi.toFixed(1)})
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                    <div className="h-full bg-navy rounded-full transition-all"
-                      style={{ width: `${Math.min(100, Math.max(0, s.progress))}%` }} />
-                  </div>
-                </div>
-
-                <button onClick={() => { loadProject(p.info.id); navigate('/cost-control?tab=overview') }}
-                  className="mt-3 w-full h-9 rounded-xl bg-navy text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-navy/90">
-                  Buka Workspace <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+      <div className="max-w-5xl mx-auto px-4 lg:px-6 pt-5 space-y-5">
+        {/* ── Angka ringkasan ─────────────────────────────────────────── */}
+        <section aria-label="Ringkasan" className="rounded-xl bg-white border border-border">
+          <div className="flex items-center justify-between px-4 pt-3">
+            <h2 className="text-sm font-semibold text-navy">Ringkasan seluruh proyek</h2>
+            <button onClick={toggleAmount} aria-pressed={hideAmount}
+              aria-label={hideAmount ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
+              className="w-11 h-11 -mr-2 rounded-lg text-muted-foreground hover:text-navy hover:bg-slate-50 flex items-center justify-center">
+              {hideAmount ? <EyeOff aria-hidden className="w-4 h-4" /> : <Eye aria-hidden className="w-4 h-4" />}
+            </button>
+          </div>
+          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-border">
+            {[
+              { ikon: FolderOpen, label: 'Proyek', nilai: String(kpi.proyek), sub: proyekAktif ? `Aktif: ${proyekAktif.info.projectName}` : 'Belum ada proyek' },
+              { ikon: Wallet, label: 'Nilai RAB', nilai: sembunyi(rpRingkas(kpi.rab)), sub: 'Total anggaran' },
+              { ikon: ReceiptIcon, label: 'Realisasi', nilai: sembunyi(rpRingkas(kpi.realisasi)), sub: `${kpi.terpakaiPct.toFixed(1)}% dari RAB` },
+              { ikon: Gauge, label: 'Progres fisik', nilai: `${kpi.progress.toFixed(1)}%`, sub: 'Rata-rata, dibobot RAB' },
+            ].map((k, i) => (
+              <div key={k.label} className={`px-4 py-3 ${i % 2 === 1 ? 'border-l border-border' : ''} ${i >= 1 ? 'lg:border-l' : ''}`}>
+                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <k.ikon aria-hidden className="w-3.5 h-3.5" /> {k.label}
+                </dt>
+                <dd className="mt-0.5 text-xl font-semibold text-navy tabular-nums break-words">{k.nilai}</dd>
+                <dd className="text-xs text-muted-foreground break-words">{k.sub}</dd>
               </div>
-            )
-          })}
+            ))}
+          </dl>
+        </section>
 
-          {/* Kartu buat proyek baru — dialognya dibuka langsung di sini.
-              Sebelumnya melempar ke dashboard lama, lalu tombol yang sama
-              harus ditekan sekali lagi. */}
-          <button onClick={buatProyek.mulai}
-            className="snap-start shrink-0 w-[60%] sm:w-[220px] rounded-2xl bg-white border-2 border-dashed border-navy/20 p-4 flex flex-col items-center justify-center gap-2 text-navy hover:border-navy/40 shadow-lg transition-colors min-h-[180px]">
-            <div className="w-11 h-11 rounded-full bg-navy/8 flex items-center justify-center">
-              <Plus className="w-5 h-5" />
-            </div>
-            <span className="text-xs font-bold">Buat Proyek Baru</span>
-            <span className="text-[10px] text-muted-foreground text-center px-2">Mulai kelola RAB, biaya & lapangan</span>
-          </button>
-        </div>
-
-        {/* Apakah proyek di perangkat ini juga ada di server. Diletakkan tepat
-            di bawah kartu proyek supaya pertanyaannya terjawab di tempat
-            pertanyaannya muncul. */}
+        {/* Apakah proyek di perangkat ini juga ada di server. */}
         <StatusSinkron />
 
-        {/* Tagihan yang belum dibayar & sambutan pemakai baru — dulu hanya ada
-            di dashboard akun `/home`, yang kini tidak lagi menjadi tujuan siapa
-            pun. Tanpa dipindahkan ke sini, langganan bisa mati tanpa peringatan. */}
+        {/* Tagihan langganan yang belum dibayar & sambutan pemakai baru. */}
         <PanelAkun />
 
         {/* ── Banner info ─────────────────────────────────────────────── */}
         {!bannerTutup && banner.length > 0 && (
-          <div className="rounded-2xl bg-white border border-gold/30 p-3.5 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-full bg-gold-lt flex items-center justify-center shrink-0">
-              <Info className="w-4 h-4 text-[#8A6D1F]" />
-            </div>
-            <p className="text-xs text-slate-700 flex-1 leading-relaxed">{banner[0]}</p>
-            <button onClick={() => setBannerTutup(true)} className="text-muted-foreground hover:text-navy shrink-0">
-              <X className="w-4 h-4" />
+          <div role="status" className="rounded-xl bg-orange-50 border border-orange-200 p-3 flex items-start gap-3">
+            <Info aria-hidden className="w-5 h-5 text-orange-700 shrink-0 mt-0.5" />
+            <p className="text-sm text-orange-950 flex-1 leading-relaxed">{banner[0]}</p>
+            <button onClick={() => setBannerTutup(true)} aria-label="Tutup pemberitahuan"
+              className="w-11 h-11 -m-2.5 rounded-lg text-orange-900 hover:bg-orange-100 flex items-center justify-center shrink-0">
+              <X aria-hidden className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* ── Grid menu ───────────────────────────────────────────────── */}
-        <div className="rounded-2xl bg-white border border-border p-4 space-y-4">
-          <div className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1">
+        {/* ── Proyek ──────────────────────────────────────────────────── */}
+        <section aria-labelledby="judul-proyek" className="rounded-xl bg-white border border-border">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
+            <h2 id="judul-proyek" className="text-sm font-semibold text-navy">Proyek</h2>
+            <span className="text-xs text-muted-foreground">{urut.length} proyek</span>
+          </div>
+          {urut.length === 0 ? (
+            <div className="px-4 py-10 text-center space-y-3">
+              <Building2 aria-hidden className="w-9 h-9 mx-auto text-slate-300" />
+              <p className="text-sm text-muted-foreground">Belum ada proyek. Buat proyek pertama untuk mulai mengelola RAB, biaya & lapangan.</p>
+              <button onClick={buatProyek.mulai}
+                className="h-11 px-5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 hover:bg-orange-800 transition-colors">
+                <Plus aria-hidden className="w-4 h-4" /> Buat proyek
+              </button>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {urut.map(p => {
+                const r = ringkasProyek(p)
+                const aktif = p.info.id === proyekAktif?.info.id
+                const bukaProyek = () => { loadProject(p.info.id); navigate('/cost-control?tab=overview') }
+                return (
+                  <li key={p.info.id} data-proyek-home={p.info.id}
+                    className={`px-4 py-3 grid gap-3 md:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))_minmax(0,1.2fr)_auto] md:items-center ${aktif ? 'bg-orange-50/60' : ''}`}>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-navy break-words flex items-center gap-2">
+                        {p.info.projectName}
+                        {aktif && <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-orange-100 text-orange-800">Aktif</span>}
+                      </p>
+                      <p className="text-xs text-muted-foreground flex items-center gap-1 break-words">
+                        <MapPin aria-hidden className="w-3 h-3 shrink-0" />{p.info.location || 'Lokasi belum diisi'}
+                        <span aria-hidden>·</span>{p.info.type || 'Proyek'}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 md:contents">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Nilai RAB</p>
+                        <p className="text-sm font-semibold text-navy tabular-nums">{sembunyi(rpRingkas(r.rab))}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Realisasi · {r.terpakaiPct.toFixed(1)}%</p>
+                        <p className="text-sm font-semibold text-navy tabular-nums">{hideAmount ? '••••' : rpRingkas(r.realisasi)}</p>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-muted-foreground">Progres fisik</span>
+                        <span className={`font-semibold tabular-nums ${r.deviasi >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                          {r.progress.toFixed(1)}% ({r.deviasi >= 0 ? '+' : ''}{r.deviasi.toFixed(1)})
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden" role="progressbar"
+                        aria-label={`Progres fisik ${p.info.projectName}`} aria-valuemin={0} aria-valuemax={100}
+                        aria-valuenow={Math.round(Math.min(100, Math.max(0, r.progress)))}>
+                        <div className="h-full bg-navy rounded-full transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, r.progress))}%` }} />
+                      </div>
+                    </div>
+                    <button onClick={bukaProyek}
+                      className="h-11 px-4 rounded-lg border border-border text-sm font-medium text-navy hover:bg-slate-50 inline-flex items-center justify-center gap-1.5 transition-colors">
+                      Buka <ArrowRight aria-hidden className="w-4 h-4" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* ── Akses cepat (menu) ──────────────────────────────────────── */}
+        <section aria-labelledby="judul-menu" className="rounded-xl bg-white border border-border p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 id="judul-menu" className="text-sm font-semibold text-navy">Akses cepat</h2>
+            <label className="relative sm:w-64">
+              <span className="sr-only">Cari menu</span>
+              <Search aria-hidden className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari menu…"
+                className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-lg border border-border bg-white text-navy text-base sm:text-sm placeholder:text-muted-foreground" />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Kategori menu">
             {KATEGORI.map(k => (
-              <button key={k.key} onClick={() => setKategori(k.key)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
-                  kategori === k.key ? 'bg-navy text-white' : 'bg-slate-100 text-muted-foreground hover:bg-slate-200'}`}>
+              <button key={k.key} onClick={() => setKategori(k.key)} aria-pressed={kategori === k.key}
+                className={`min-h-11 sm:min-h-9 px-3.5 rounded-lg text-sm font-medium transition-colors ${
+                  kategori === k.key ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                 {k.label}
               </button>
             ))}
           </div>
 
           {menuTersaring.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-8">
-              Menu "{q}" tidak ditemukan.
-            </p>
+            <p className="text-sm text-muted-foreground text-center py-8">Menu "{q}" tidak ditemukan.</p>
           ) : (
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-x-2 gap-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
               {menuTersaring.map(item => {
                 const Icon = item.icon
                 return (
-                  <button key={item.key} onClick={() => bukaMenu(item)}
-                    className="flex flex-col items-center gap-1.5 group">
-                    <span className={`relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center transition-transform group-active:scale-95 group-hover:scale-105 ${item.tone}`}>
-                      <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
-                      {item.tag && (
-                        <span className="absolute -top-1.5 -right-1.5 text-[8px] font-black bg-red-500 text-white px-1.5 py-0.5 rounded-full">
-                          {item.tag}
-                        </span>
-                      )}
+                  <button key={item.key} onClick={() => bukaMenu(item)} data-menu-home={item.key}
+                    className="min-h-14 flex items-center gap-3 p-2.5 rounded-lg border border-border text-left hover:border-slate-300 hover:bg-slate-50 transition-colors">
+                    <span aria-hidden className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${item.tone}`}>
+                      <Icon className="w-5 h-5" />
                     </span>
-                    <span className="text-[10px] sm:text-[11px] font-semibold text-navy text-center leading-tight px-0.5">
-                      {item.label}
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-navy leading-tight break-words">{item.label}</span>
+                      {item.tag && <span className="mt-0.5 inline-block text-xs font-semibold text-orange-700">{item.tag}</span>}
                     </span>
                   </button>
                 )
               })}
             </div>
           )}
-        </div>
+        </section>
 
         {/* ── Panel lapangan: approval material, progres, stok menipis ── */}
         <HomePanelLapangan
@@ -430,67 +447,70 @@ export default function KontraktorHomePage() {
         />
 
         {/* ── Aktivitas terbaru ───────────────────────────────────────── */}
-        <div className="rounded-2xl bg-white border border-border p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-bold text-navy text-sm">Aktivitas Terbaru</h2>
+        <section aria-labelledby="judul-aktivitas" className="rounded-xl bg-white border border-border">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+            <h2 id="judul-aktivitas" className="text-sm font-semibold text-navy flex items-center gap-2">
+              <TrendingUp aria-hidden className="w-4 h-4 text-muted-foreground" /> Aktivitas terbaru
+            </h2>
             {proyekAktif && (
               <button onClick={() => { loadProject(proyekAktif.info.id); navigate('/cost-control?tab=realisasi') }}
-                className="text-[11px] font-bold text-muted-foreground hover:text-navy flex items-center gap-0.5">
-                Lihat semua <ChevronRight className="w-3.5 h-3.5" />
+                className="min-h-11 -my-2 text-sm font-medium text-orange-700 hover:text-orange-800 flex items-center gap-0.5">
+                Lihat semua <ChevronRight aria-hidden className="w-4 h-4" />
               </button>
             )}
           </div>
           {aktivitas.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-6 text-center">
+            <p className="text-sm text-muted-foreground px-4 py-8 text-center">
               Belum ada aktivitas. Catat pengeluaran atau minta pekerja mengisi laporan harian.
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <ul className="divide-y divide-border">
               {aktivitas.map(a => (
-                <div key={a.id} className="flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span aria-hidden className="w-9 h-9 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
                     <ReceiptIcon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-navy truncate">{a.teks}</p>
-                    <p className="text-[11px] text-muted-foreground truncate">{a.sub}</p>
+                    <p className="text-sm font-medium text-navy break-words">{a.teks}</p>
+                    <p className="text-xs text-muted-foreground break-words">{a.sub}</p>
                   </div>
-                  <span className="text-[10px] text-muted-foreground shrink-0">{tglSingkat(a.waktu)}</span>
-                </div>
+                  <span className="text-xs text-muted-foreground shrink-0 tabular-nums">{tglSingkat(a.waktu)}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </section>
 
-        <p className="text-center text-[10px] text-muted-foreground">
-          PropFS · Kontraktor AI — manajemen proyek konstruksi
+        <p className="text-center text-xs text-muted-foreground">
+          {MEREK_KONTRAKTOR.nama} · {MEREK_KONTRAKTOR.keluarga}
         </p>
       </div>
 
-      {/* ══ SHEET PILIH PROYEK ═══════════════════════════════════════════ */}
+      {/* ══ PILIH PROYEK ═════════════════════════════════════════════════ */}
       {pickerFor && (
-        <div className="fixed inset-0 z-[80] bg-black/50 flex items-end sm:items-center justify-center"
-          onClick={() => setPickerFor(null)}>
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[80vh] overflow-y-auto"
+        <div className="fixed inset-0 z-[80] bg-slate-950/50 flex items-end sm:items-center justify-center"
+          onClick={() => setPickerFor(null)} role="dialog" aria-modal="true" aria-label="Pilih proyek">
+          <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-3 max-h-[80vh] overflow-y-auto"
             onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="font-bold text-navy text-sm">Pilih Proyek</h3>
-                <p className="text-[11px] text-muted-foreground">
+                <h3 className="font-semibold text-navy">Pilih proyek</h3>
+                <p className="text-sm text-muted-foreground">
                   Menu <b>{pickerFor.label}</b> dibuka per proyek.
                 </p>
               </div>
-              <button onClick={() => setPickerFor(null)} className="text-muted-foreground hover:text-navy">
-                <X className="w-5 h-5" />
+              <button onClick={() => setPickerFor(null)} aria-label="Tutup"
+                className="w-11 h-11 -mr-2 -mt-2 rounded-lg text-muted-foreground hover:bg-slate-100 flex items-center justify-center">
+                <X aria-hidden className="w-5 h-5" />
               </button>
             </div>
 
             {urut.length === 0 ? (
               <div className="py-8 text-center space-y-3">
-                <Building2 className="w-10 h-10 mx-auto opacity-30" />
-                <p className="text-xs text-muted-foreground">Belum ada proyek tersimpan.</p>
+                <Building2 aria-hidden className="w-10 h-10 mx-auto text-slate-300" />
+                <p className="text-sm text-muted-foreground">Belum ada proyek tersimpan.</p>
                 <button onClick={buatProyek.mulai}
-                  className="h-10 px-5 rounded-xl bg-navy text-white text-xs font-bold">
+                  className="h-11 px-5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold">
                   Buat Proyek Baru
                 </button>
               </div>
@@ -499,9 +519,9 @@ export default function KontraktorHomePage() {
                 {urut.map(p => (
                   <button key={p.info.id}
                     onClick={() => { const it = pickerFor; setPickerFor(null); bukaMenu(it, p.info.id) }}
-                    className="w-full text-left rounded-xl border border-border p-3 hover:border-navy hover:bg-slate-50 transition-colors">
-                    <p className="text-xs font-bold text-navy truncate">{p.info.projectName}</p>
-                    <p className="text-[11px] text-muted-foreground truncate">
+                    className="w-full min-h-11 text-left rounded-lg border border-border px-3 py-2.5 hover:border-slate-400 hover:bg-slate-50 transition-colors">
+                    <p className="text-sm font-medium text-navy break-words">{p.info.projectName}</p>
+                    <p className="text-xs text-muted-foreground break-words">
                       {p.info.location || 'Lokasi belum diisi'} · {rpRingkas(p.plan?.totalBaselineBudget ?? 0)}
                     </p>
                   </button>
@@ -512,9 +532,8 @@ export default function KontraktorHomePage() {
         </div>
       )}
 
-      {/* Dialog buat proyek — dibuka langsung dari Home, tanpa singgah ke
-          Dashboard Kontraktor AI. Setelah tersimpan, langsung dibawa ke RAB
-          proyek barunya: itu langkah berikutnya yang sebenarnya. */}
+      {/* Dialog buat proyek — dibuka langsung dari Beranda. Setelah tersimpan,
+          langsung dibawa ke RAB proyek barunya: itu langkah berikutnya. */}
       {buatProyek.terbuka && (
         <CreateProjectModal
           onClose={buatProyek.tutup}

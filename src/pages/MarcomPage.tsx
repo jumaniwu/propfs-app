@@ -370,7 +370,7 @@ export default function MarcomPage() {
 
   return (
     <div className="min-h-screen bg-muted/30 pb-24">
-      <KontraktorHeader judul="Marcom" subjudul="Foto proyek jadi materi promosi" kembaliKe="/kontraktor" />
+      <KontraktorHeader lebarMaks="max-w-3xl" judul="Marcom" subjudul="Foto proyek jadi materi promosi" kembaliKe="/kontraktor" />
 
       <div className="max-w-3xl mx-auto px-4 py-5 space-y-5">
 

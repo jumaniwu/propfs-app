@@ -1,96 +1,95 @@
 // ============================================================
-// Header Kontraktor AI — dipakai SEMUA halaman modul ini (Home, workspace
-// proyek, Konsolidasi, Material, Tim) supaya tampilannya satu konsep.
-// Baris atas identik di mana pun; judul halaman & tombol kembali opsional.
+// Header halaman sistem kontraktor — dipakai SEMUA halaman modul ini (Home,
+// workspace proyek, Konsolidasi, Material, Tim, …) supaya tampilannya satu
+// konsep.
+//
+// Tampilan keluarga "One" (PropFS One, PMS One): judul halaman di latar
+// putih, tautan kembali kecil di atasnya, tombol aksi di kanan. Bilah atas
+// (nama produk, tim, notifikasi, profil) kini milik KontraktorShell, jadi
+// tidak diulang di setiap halaman.
+//
+// Antarmukanya (props) TIDAK berubah, sehingga halaman pemakainya tidak perlu
+// disentuh selain warna isi `aksi`/`subjudul` yang dulu dibuat untuk latar navy.
 // ============================================================
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Users, Menu } from 'lucide-react'
+import { ArrowLeft, Menu } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
+import { useShellKontraktor } from '@/components/kontraktor/konteksShell'
 import PanelNotifikasi from '@/components/cost/PanelNotifikasi'
 
 interface Props {
-  /** Judul halaman di bawah baris atas. Kosong = hanya baris atas (Home). */
+  /** Judul halaman. Kosong = hanya isi tambahan (Home). */
   judul?: string
   /** Baris kecil di bawah judul, mis. nama proyek. */
   subjudul?: React.ReactNode
-  /** Bila diisi, tombol kembali ditampilkan menuju route ini. */
+  /** Bila diisi, tautan kembali ditampilkan menuju route ini. */
   kembaliKe?: string
   labelKembali?: string
   /** Tombol tambahan di sisi kanan judul, mis. "Simpan Data". */
   aksi?: React.ReactNode
-  /** Konten tambahan di bawah baris atas (Home memakai ini untuk pencarian). */
+  /** Konten tambahan di bawah judul (Home memakai ini untuk pencarian). */
   children?: React.ReactNode
-  /** Ruang ekstra di bawah header agar konten bisa menimpanya (Home). */
+  /** Dulu: ruang ekstra agar konten menimpa header gelap. Kini tidak dipakai. */
   pbExtra?: boolean
-  /** Mengganti blok identitas di kiri (Home memakai pemilih workspace). */
+  /** Blok identitas di bawah judul (Home memakai pemilih workspace). */
   identitas?: React.ReactNode
-  /** Bila diisi, tombol menu (☰) tampil di kiri pada layar kecil. */
+  /** Bila diisi, tombol menu proyek tampil di kiri judul pada layar kecil. */
   onMenu?: () => void
+  /** Lebar kolom header — samakan dengan lebar isi halamannya. */
+  lebarMaks?: string
 }
 
 export default function KontraktorHeader({
-  judul, subjudul, kembaliKe, labelKembali = 'Home Kontraktor AI',
-  aksi, children, pbExtra, identitas, onMenu,
+  judul, subjudul, kembaliKe, labelKembali = 'Beranda',
+  aksi, children, identitas, onMenu, lebarMaks = 'max-w-5xl',
 }: Props) {
   const navigate = useNavigate()
+  const { dalamShell } = useShellKontraktor()
   const { profile } = useAuthStore()
 
   return (
-    <div className={`bg-gradient-to-b from-navy to-navy/95 text-white ${pbExtra ? 'pb-20' : 'pb-5'}`}>
-      <div className="max-w-5xl mx-auto px-4 pt-5">
-        {/* Baris atas — sama persis di seluruh halaman Kontraktor AI */}
-        <div className="flex items-center justify-between gap-3">
-          {onMenu && (
-            <button onClick={onMenu} aria-label="Buka Menu"
-              className="md:hidden w-9 h-9 -ml-1 rounded-full hover:bg-white/10 flex items-center justify-center shrink-0">
-              <Menu className="w-5 h-5" />
-            </button>
-          )}
-          <div className="min-w-0 flex-1">
+    <div data-header-halaman className="bg-white border-b border-border">
+      <div className={`${lebarMaks} mx-auto px-4 lg:px-6 pt-3 pb-4`}>
+        {/* Di luar kerangka (mis. pratinjau lama) baris identitas tetap ada. */}
+        {!dalamShell && (
+          <div className="flex items-center justify-between gap-3 pb-2">
             <button onClick={() => navigate('/kontraktor')}
-              className="font-serif font-bold text-lg leading-tight hover:text-gold transition-colors text-left">
+              className="min-h-11 font-semibold text-navy hover:text-gold transition-colors text-left">
               Kontraktor AI
+              <span className="block text-xs font-normal text-muted-foreground">{profile?.company || 'Workspace Saya'}</span>
             </button>
-            {identitas ?? (
-              <p className="text-white/60 text-[11px] truncate">
-                {profile?.company || 'Workspace Saya'}
-              </p>
-            )}
+            <span className="text-navy"><PanelNotifikasi /></span>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button onClick={() => navigate('/kontraktor/tim')}
-              className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center" title="Tim">
-              <Users className="w-[18px] h-[18px]" />
-            </button>
-            {/* Lonceng kini punya isi: kabar dari lapangan, diturunkan dari
-                data yang sudah ada. Penanda titik merah lama dihapus — lencana
-                berangka lebih berguna daripada titik tanpa keterangan. */}
-            <PanelNotifikasi />
-            <button onClick={() => navigate('/profile')}
-              className="w-9 h-9 rounded-full bg-gold text-navy font-black text-sm flex items-center justify-center shrink-0">
-              {(profile?.full_name || 'P').charAt(0).toUpperCase()}
-            </button>
-          </div>
-        </div>
+        )}
 
-        {children}
+        {kembaliKe && (
+          <button onClick={() => navigate(kembaliKe)}
+            className="min-h-11 -mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-navy transition-colors">
+            <ArrowLeft aria-hidden className="h-4 w-4" /> {labelKembali}
+          </button>
+        )}
 
-        {/* Judul halaman + tombol kembali */}
-        {(judul || kembaliKe) && (
-          <div className="mt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div className="min-w-0">
-              {kembaliKe && (
-                <button onClick={() => navigate(kembaliKe)}
-                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-white/10 text-white/80 text-[11px] font-bold hover:bg-white/20 transition-colors mb-2">
-                  <ArrowLeft className="h-3.5 w-3.5" /> {labelKembali}
+        {(judul || aksi || identitas || subjudul) && (
+          <div className={`flex flex-col sm:flex-row sm:items-end justify-between gap-3 ${kembaliKe ? '' : 'pt-1'}`}>
+            <div className="min-w-0 flex items-start gap-2">
+              {/* Di dalam kerangka, laci menu utama sudah memuat semua tab proyek. */}
+              {onMenu && !dalamShell && (
+                <button onClick={onMenu} aria-label="Menu proyek"
+                  className="md:hidden w-11 h-11 -ml-1 rounded-lg border border-border text-navy hover:bg-slate-50 flex items-center justify-center shrink-0">
+                  <Menu aria-hidden className="w-5 h-5" />
                 </button>
               )}
-              {judul && <h1 className="font-serif text-xl md:text-2xl font-bold truncate">{judul}</h1>}
-              {subjudul && <p className="text-white/60 text-xs mt-0.5 truncate">{subjudul}</p>}
+              <div className="min-w-0">
+                {judul && <h1 className="text-xl md:text-2xl font-semibold text-navy leading-tight break-words">{judul}</h1>}
+                {identitas}
+                {subjudul && <div className="text-sm text-muted-foreground mt-1 min-w-0">{subjudul}</div>}
+              </div>
             </div>
             {aksi && <div className="shrink-0 w-full sm:w-auto">{aksi}</div>}
           </div>
         )}
+
+        {children}
       </div>
     </div>
   )

@@ -35,6 +35,8 @@ const LandingPage = lazy(() => import('./pages/LandingPage'))
 const PintuMasuk  = lazy(() => import('./pages/PintuMasuk'))
 const CostDashboard = lazy(() => import('./pages/CostDashboard'))
 const KontraktorHomePage = lazy(() => import('./pages/KontraktorHomePage'))
+// Kerangka tampilan sistem kontraktor (keluarga "One"): sidebar + bilah atas.
+const KontraktorShell = lazy(() => import('./components/kontraktor/KontraktorShell'))
 const KonsolidasiPage = lazy(() => import('./pages/KonsolidasiPage'))
 const MaterialLapanganPage = lazy(() => import('./pages/MaterialLapanganPage'))
 const IsiLapanganPage = lazy(() => import('./pages/IsiLapanganPage'))
@@ -193,22 +195,29 @@ export default function App() {
           <Route path="/payment/:id" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
           
           {/* Cost Control Module — blocked for free plan */}
-          <Route path="/kontraktor" element={<FeatureRoute feature="cost_control"><KontraktorHomePage /></FeatureRoute>} />
-          <Route path="/kontraktor/konsolidasi" element={<FeatureRoute feature="cost_control"><KonsolidasiPage /></FeatureRoute>} />
-          <Route path="/kontraktor/material" element={<FeatureRoute feature="cost_control"><MaterialLapanganPage /></FeatureRoute>} />
-          <Route path="/kontraktor/isi-lapangan" element={<FeatureRoute feature="cost_control"><IsiLapanganPage /></FeatureRoute>} />
-          <Route path="/kontraktor/absensi-tukang" element={<FeatureRoute feature="cost_control"><AbsensiTukangPage /></FeatureRoute>} />
-          <Route path="/kontraktor/tim" element={<FeatureRoute feature="cost_control"><TimPage /></FeatureRoute>} />
-          <Route path="/kontraktor/procurement" element={<FeatureRoute feature="cost_control"><ProcurementPage /></FeatureRoute>} />
-          {/* Chat AI: menu kedua di navigasi bawah — satu pintu ke semua modul */}
-          <Route path="/kontraktor/chat" element={<FeatureRoute feature="cost_control"><ChatAiPage /></FeatureRoute>} />
-          {/* Chat Tim: menu ketiga — percakapan tim + kabar sistem, per workspace */}
-          <Route path="/kontraktor/tim-chat" element={<FeatureRoute feature="cost_control"><ChatTimPage /></FeatureRoute>} />
-          <Route path="/kontraktor/leads" element={<FeatureRoute feature="cost_control"><LeadsPage /></FeatureRoute>} />
-          {/* Marcom: foto proyek → materi promosi media sosial */}
-          <Route path="/kontraktor/marcom" element={<FeatureRoute feature="cost_control"><MarcomPage /></FeatureRoute>} />
-          <Route path="/kontraktor/gambar" element={<FeatureRoute feature="cost_control"><GambarKerjaPage /></FeatureRoute>} />
-          <Route path="/cost-control" element={<FeatureRoute feature="cost_control"><CostDashboard /></FeatureRoute>} />
+          {/* Semua halaman sistem kontraktor memakai satu kerangka. Kerangkanya di
+              dalam penjaga paket yang sama, jadi yang belum berhak tetap
+              dialihkan seperti biasa sebelum kerangka sempat tampil. Rute
+              halamannya sendiri tidak berubah. Laporan cetak (/cost-report)
+              sengaja di luar kerangka. */}
+          <Route element={<FeatureRoute feature="cost_control"><KontraktorShell /></FeatureRoute>}>
+            <Route path="/kontraktor" element={<FeatureRoute feature="cost_control"><KontraktorHomePage /></FeatureRoute>} />
+            <Route path="/kontraktor/konsolidasi" element={<FeatureRoute feature="cost_control"><KonsolidasiPage /></FeatureRoute>} />
+            <Route path="/kontraktor/material" element={<FeatureRoute feature="cost_control"><MaterialLapanganPage /></FeatureRoute>} />
+            <Route path="/kontraktor/isi-lapangan" element={<FeatureRoute feature="cost_control"><IsiLapanganPage /></FeatureRoute>} />
+            <Route path="/kontraktor/absensi-tukang" element={<FeatureRoute feature="cost_control"><AbsensiTukangPage /></FeatureRoute>} />
+            <Route path="/kontraktor/tim" element={<FeatureRoute feature="cost_control"><TimPage /></FeatureRoute>} />
+            <Route path="/kontraktor/procurement" element={<FeatureRoute feature="cost_control"><ProcurementPage /></FeatureRoute>} />
+            {/* Chat AI: menu kedua di navigasi bawah — satu pintu ke semua modul */}
+            <Route path="/kontraktor/chat" element={<FeatureRoute feature="cost_control"><ChatAiPage /></FeatureRoute>} />
+            {/* Chat Tim: menu ketiga — percakapan tim + kabar sistem, per workspace */}
+            <Route path="/kontraktor/tim-chat" element={<FeatureRoute feature="cost_control"><ChatTimPage /></FeatureRoute>} />
+            <Route path="/kontraktor/leads" element={<FeatureRoute feature="cost_control"><LeadsPage /></FeatureRoute>} />
+            {/* Marcom: foto proyek → materi promosi media sosial */}
+            <Route path="/kontraktor/marcom" element={<FeatureRoute feature="cost_control"><MarcomPage /></FeatureRoute>} />
+            <Route path="/kontraktor/gambar" element={<FeatureRoute feature="cost_control"><GambarKerjaPage /></FeatureRoute>} />
+            <Route path="/cost-control" element={<FeatureRoute feature="cost_control"><CostDashboard /></FeatureRoute>} />
+          </Route>
           <Route path="/cost-report/:id" element={<FeatureRoute feature="cost_control"><CostReportPage /></FeatureRoute>} />
 
           {/* ── Super Admin Only ── */}

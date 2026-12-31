@@ -128,11 +128,11 @@ export default function TimPage() {
         aksi={
           <div className="flex gap-2">
             <Button onClick={muat} variant="outline" size="sm"
-              className="gap-1.5 bg-white/10 text-white border-white/20 hover:bg-white/20">
+              className="gap-1.5 h-11 px-3.5 bg-white text-navy border-border hover:bg-slate-50">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Muat Ulang
             </Button>
             <Button onClick={() => { setTab('anggota'); setFormOpen(true) }} size="sm"
-              className="gap-1.5 font-bold bg-gold text-navy hover:bg-gold/90">
+              className="gap-1.5 h-11 px-3.5 font-semibold">
               <UserPlus className="w-3.5 h-3.5" /> Buat Pengguna
             </Button>
           </div>

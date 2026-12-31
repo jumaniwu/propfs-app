@@ -3,7 +3,7 @@ import {
   ArrowLeft, Calculator, LineChart, FileSpreadsheet, PackageOpen,
   ReceiptIcon, TrendingUp, Download, FolderPlus, Building2,
   RefreshCw, Trash2, ArrowUpRight, ArrowDownRight, Minus,
-  Info, Target, AlertTriangle, CheckCircle2, Presentation
+  Info, Target, AlertTriangle, CheckCircle2, Presentation, BarChart3, HardHat,
 } from 'lucide-react'
 import { useState, useMemo, useEffect } from 'react'
 import ExcelJS from 'exceljs'
@@ -101,6 +101,21 @@ export default function CostDashboard() {
     const jam = setTimeout(() => setSudahPulih(true), 10000)
     return () => clearTimeout(jam)
   }, [sudahPulih])
+
+  // Alamat diubah dari LUAR halaman ini — sidebar kerangka sistem kontraktor
+  // membuka /cost-control?tab=… selagi ruang kerja sudah terbuka. Tanpa ini
+  // alamatnya berganti tetapi isinya tetap tab yang lama. Perubahan yang
+  // ditulis halaman ini sendiri (efek di bawah) sudah sama dengan statusnya,
+  // jadi tidak memantul.
+  const tabDiAlamat = searchParams.get('tab')
+  const subDiAlamat = searchParams.get('sub')
+  useEffect(() => {
+    const p = bacaPosisi(searchParams)
+    if (!p.tab) return
+    if (p.tab !== activeTab) setActiveTab(p.tab)
+    const subBaru = p.tab === 'akuntan' ? p.sub : undefined
+    if (subBaru !== subAkuntan) setSubAkuntan(subBaru)
+  }, [tabDiAlamat, subDiAlamat]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Catat posisi ke alamat setiap kali berpindah. `replace` disengaja: tombol
   // kembali peramban harus membawa pemakainya keluar dari workspace, bukan
@@ -534,14 +549,14 @@ export default function CostDashboard() {
                   apa-apa. */}
               {activeTab !== 'akuntan' && (
                 <button onClick={() => clearProject()}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white/10 text-white/90 text-xs font-bold hover:bg-white/20 transition-colors shrink-0">
+                  className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-lg bg-white border border-border text-navy text-sm font-medium hover:bg-slate-50 transition-colors shrink-0">
                   <FolderPlus className="h-3.5 w-3.5" /> Daftar Proyek
                 </button>
               )}
               {/* Tidak ada lagi tombol "Simpan Data": setiap perubahan sudah
                   langsung ditulis ke localStorage dan disinkronkan ke Supabase.
                   Yang ditampilkan sekarang adalah keadaan penyimpanan itu. */}
-              <IndikatorSimpan terang />
+              <IndikatorSimpan />
             </div>
           }
         />
@@ -684,10 +699,10 @@ export default function CostDashboard() {
                     }`} style={{ width: `${Math.min(Math.abs(deviasiPct) * 5, 100)}%` }} />
                   </div>
                   <div className="space-y-0.5 text-xs text-muted-foreground">
-                    <p>📊 Biaya terpakai: {totalRAB > 0 ? ((totalRealisasi/totalRAB)*100).toFixed(1) : 0}% RAB</p>
-                    <p>🏗️ Fisik selesai: {actualProgressPct.toFixed(1)}% RAB</p>
+                    <p className="flex items-center gap-1.5"><BarChart3 aria-hidden className="w-3.5 h-3.5 shrink-0" /> Biaya terpakai: {totalRAB > 0 ? ((totalRealisasi/totalRAB)*100).toFixed(1) : 0}% RAB</p>
+                    <p className="flex items-center gap-1.5"><HardHat aria-hidden className="w-3.5 h-3.5 shrink-0" /> Fisik selesai: {actualProgressPct.toFixed(1)}% RAB</p>
                     <p className={deviasiPct > 0 ? 'text-red-600 font-semibold' : 'text-emerald-600 font-semibold'}>
-                      ⚡ {deviasiPct > 0 ? 'Perlu perhatian' : deviasiPct < 0 ? 'Efisien' : 'On Track'}
+                      {deviasiPct > 0 ? 'Perlu perhatian' : deviasiPct < 0 ? 'Efisien' : 'On Track'}
                     </p>
                   </div>
                 </div>
@@ -754,8 +769,8 @@ export default function CostDashboard() {
                       </p>
                       <div className="grid grid-cols-2 gap-3">
                         {[
-                          { label: 'Schedule Performance Index (SPI)', val: evmMetrics.SPI !== null ? evmMetrics.SPI.toFixed(2) : '—', sub: evmMetrics.spiStatus === 'ahead' ? '✅ Lebih Cepat' : evmMetrics.spiStatus === 'on_track' ? '🟡 Sesuai Jadwal' : evmMetrics.spiStatus === 'behind' ? '🔴 Terlambat' : 'Input progress dulu', good: evmMetrics.SPI === null ? null : evmMetrics.SPI >= 1 },
-                          { label: 'Cost Performance Index (CPI)', val: evmMetrics.CPI !== null ? evmMetrics.CPI.toFixed(2) : '—', sub: evmMetrics.cpiStatus === 'under' ? '✅ Hemat Anggaran' : evmMetrics.cpiStatus === 'on_track' ? '🟡 Sesuai Anggaran' : evmMetrics.cpiStatus === 'over' ? '🔴 Over Budget' : 'Input realisasi dulu', good: evmMetrics.CPI === null ? null : evmMetrics.CPI >= 1 },
+                          { label: 'Schedule Performance Index (SPI)', val: evmMetrics.SPI !== null ? evmMetrics.SPI.toFixed(2) : '—', sub: evmMetrics.spiStatus === 'ahead' ? 'Lebih Cepat' : evmMetrics.spiStatus === 'on_track' ? 'Sesuai Jadwal' : evmMetrics.spiStatus === 'behind' ? 'Terlambat' : 'Input progress dulu', good: evmMetrics.SPI === null ? null : evmMetrics.SPI >= 1 },
+                          { label: 'Cost Performance Index (CPI)', val: evmMetrics.CPI !== null ? evmMetrics.CPI.toFixed(2) : '—', sub: evmMetrics.cpiStatus === 'under' ? 'Hemat Anggaran' : evmMetrics.cpiStatus === 'on_track' ? 'Sesuai Anggaran' : evmMetrics.cpiStatus === 'over' ? 'Over Budget' : 'Input realisasi dulu', good: evmMetrics.CPI === null ? null : evmMetrics.CPI >= 1 },
                           { label: 'Estimasi Biaya Akhir (EAC)', val: evmMetrics.EAC ? `Rp ${evmMetrics.EAC.toLocaleString('id-ID')}` : '—', sub: 'Estimasi total biaya akhir', good: evmMetrics.EAC !== null ? evmMetrics.EAC <= totalRAB : null },
                           { label: 'Sisa Anggaran', val: `Rp ${evmMetrics.sisaAnggaran.toLocaleString('id-ID')}`, sub: 'RAB − Realisasi', good: evmMetrics.sisaAnggaran >= 0 },
                         ].map(m => (
@@ -841,7 +856,7 @@ export default function CostDashboard() {
                             {evmMetrics.SPI !== null ? evmMetrics.SPI.toFixed(2) : '—'}
                           </p>
                           <p className="text-[10px] text-muted-foreground mt-1">
-                            {evmMetrics.spiStatus === 'ahead' ? '✅ Lebih Cepat dari Jadwal' : evmMetrics.spiStatus === 'on_track' ? '🟡 Sesuai Jadwal' : evmMetrics.spiStatus === 'behind' ? '🔴 Terlambat dari Jadwal' : 'Input progress dulu'}
+                            {evmMetrics.spiStatus === 'ahead' ? 'Lebih Cepat dari Jadwal' : evmMetrics.spiStatus === 'on_track' ? 'Sesuai Jadwal' : evmMetrics.spiStatus === 'behind' ? 'Terlambat dari Jadwal' : 'Input progress dulu'}
                           </p>
                         </div>
                         <div className="bg-muted/30 rounded-xl p-4">
@@ -850,7 +865,7 @@ export default function CostDashboard() {
                             {evmMetrics.CPI !== null ? evmMetrics.CPI.toFixed(2) : '—'}
                           </p>
                           <p className="text-[10px] text-muted-foreground mt-1">
-                            {evmMetrics.cpiStatus === 'under' ? '✅ Hemat Anggaran' : evmMetrics.cpiStatus === 'on_track' ? '🟡 Sesuai Anggaran' : evmMetrics.cpiStatus === 'over' ? '🔴 Melebihi Anggaran' : 'Input realisasi dulu'}
+                            {evmMetrics.cpiStatus === 'under' ? 'Hemat Anggaran' : evmMetrics.cpiStatus === 'on_track' ? 'Sesuai Anggaran' : evmMetrics.cpiStatus === 'over' ? 'Melebihi Anggaran' : 'Input realisasi dulu'}
                           </p>
                         </div>
                         <div className="bg-muted/30 rounded-xl p-4">
