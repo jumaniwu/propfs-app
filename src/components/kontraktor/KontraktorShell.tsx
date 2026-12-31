@@ -12,7 +12,7 @@ import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Menu, X, Search, ChevronDown, ChevronRight, LayoutDashboard, Users, LogOut,
-  UserCircle, HardHat, Building2, Loader2,
+  HardHat, Building2, Loader2, FolderKanban,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useCostStore } from '@/store/costStore'
@@ -149,25 +149,26 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
     <div className="flex flex-col h-full min-h-0">
       {/* Merek */}
       <button onClick={() => navigate('/kontraktor')}
-        className="flex items-center gap-3 px-4 pt-4 pb-3 text-left rounded-lg mx-1 mt-1 hover:bg-white/5 transition-colors">
-        <LogoProduk />
+        className="flex items-center gap-2.5 px-3 py-2.5 text-left rounded-lg mx-1 hover:bg-white/5 transition-colors">
+        <LogoProduk kecil />
         <span className="min-w-0">
           <span className="block text-[15px] font-semibold text-white leading-tight truncate">{MEREK_KONTRAKTOR.nama}</span>
           <span className="block text-xs text-slate-400 truncate">{MEREK_KONTRAKTOR.deskripsi}</span>
         </span>
       </button>
 
-      <div className="px-3 space-y-2">
+      <div className="px-3 space-y-1.5">
         {/* Perusahaan — sesi tim dikunci ke satu perusahaan */}
         {timSession ? (
           <p className="px-1 text-xs text-slate-400 truncate">
             {wsAktif?.perusahaan || workspaces[0]?.perusahaan || 'Perusahaan'} · {labelPeran}
           </p>
         ) : workspaces.length > 0 ? (
-          <label className="block">
-            <span className="block px-1 pb-1 text-xs font-medium text-slate-400">Perusahaan</span>
+          <label className="relative block" title="Perusahaan">
+            <span className="sr-only">Perusahaan</span>
+            <Building2 aria-hidden className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <select value={wsOwner ?? ''} onChange={e => gantiWorkspace(e.target.value || null)}
-              className="w-full h-11 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-sm px-2.5">
+              className="w-full h-10 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-base lg:text-sm pl-9 pr-2">
               <option value="">Workspace Saya</option>
               {workspaces.map(w => (
                 <option key={w.owner_id} value={w.owner_id}>
@@ -179,11 +180,12 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
         ) : null}
 
         {/* Proyek aktif — memilih di sini sama dengan memilih di header modul */}
-        <label className="block">
-          <span className="block px-1 pb-1 text-xs font-medium text-slate-400">Proyek aktif</span>
+        <label className="relative block" title="Proyek aktif">
+          <span className="sr-only">Proyek aktif</span>
+          <FolderKanban aria-hidden className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <select data-shell-proyek value={proyekAktif?.id ?? ''} disabled={!urut.length && !projectInfo}
             onChange={e => { if (e.target.value) loadProject(e.target.value) }}
-            className="w-full h-11 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-base lg:text-sm px-2.5 disabled:opacity-60">
+            className="w-full h-10 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-base lg:text-sm pl-9 pr-2 disabled:opacity-60">
             {!proyekAktif && <option value="">Belum ada proyek</option>}
             {projectInfo && !urut.some(p => p.info.id === projectInfo.id) && (
               <option value={projectInfo.id}>{projectInfo.projectName}</option>
@@ -196,11 +198,11 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
           <span className="sr-only">Cari menu</span>
           <Search aria-hidden className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input ref={cariRef} data-shell-cari value={q} onChange={e => setQ(e.target.value)} placeholder="Cari menu…"
-            className="w-full h-11 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 placeholder:text-slate-400 text-base lg:text-sm pl-9 pr-3" />
+            className="w-full h-10 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 placeholder:text-slate-400 text-base lg:text-sm pl-9 pr-3" />
         </label>
       </div>
 
-      <nav aria-label="Menu utama" className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-0.5">
+      <nav aria-label="Menu utama" className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-px">
         {q.trim() ? (
           hasilCari.length ? hasilCari.map(i => (
             <ItemMenu key={i.key} item={i} aktif={i.key === kunciAktif} onBuka={() => bukaMenu(i)} />
@@ -208,7 +210,7 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
         ) : (
           <>
             <button onClick={() => navigate('/kontraktor')} aria-current={diBeranda ? 'page' : undefined}
-              className={`w-full min-h-11 flex items-center gap-3 px-3 rounded-lg text-sm font-medium transition-colors ${
+              className={`w-full min-h-10 flex items-center gap-3 px-3 rounded-lg text-sm font-medium transition-colors ${
                 diBeranda ? 'bg-primary text-primary-foreground' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
               <LayoutDashboard aria-hidden className="w-[18px] h-[18px] shrink-0" /> Beranda
             </button>
@@ -216,9 +218,9 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
               const terbuka = grupTerbuka[g.kategori] ?? (g.kategori === grupSekarang || g.kategori === 'proyek')
               const idDaftar = `grup-${g.kategori}`
               return (
-                <div key={g.kategori} className="pt-2">
+                <div key={g.kategori} className="pt-1">
                   <button onClick={() => aturGrup(g.kategori, !terbuka)} aria-expanded={terbuka} aria-controls={idDaftar}
-                    className="w-full min-h-11 flex items-center justify-between px-3 rounded-lg text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 transition-colors">
+                    className="w-full min-h-9 flex items-center justify-between px-3 rounded-lg text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 transition-colors">
                     <span>{g.label}</span>
                     <span className="flex items-center gap-1.5">
                       <span className="tabular-nums font-medium">{g.items.length}</span>
@@ -226,7 +228,7 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
                     </span>
                   </button>
                   {terbuka && (
-                    <div id={idDaftar} className="space-y-0.5">
+                    <div id={idDaftar} className="space-y-px">
                       {g.items.map(i => (
                         <ItemMenu key={i.key} item={i} aktif={i.key === kunciAktif} onBuka={() => bukaMenu(i)} />
                       ))}
@@ -239,24 +241,21 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
         )}
       </nav>
 
-      {/* Pengguna */}
-      <div className="border-t border-slate-800 px-2 py-2 space-y-0.5">
-        <div className="flex items-center gap-3 px-3 py-2">
-          <span aria-hidden className="w-9 h-9 rounded-full bg-slate-700 text-white text-sm font-semibold flex items-center justify-center shrink-0">
+      {/* Pengguna — satu baris: ketuk nama untuk profil, ikon untuk keluar */}
+      <div className="border-t border-slate-800 p-2 flex items-center gap-1">
+        <button onClick={() => navigate('/profile')} title="Profil & langganan"
+          className="flex-1 min-w-0 min-h-11 flex items-center gap-2.5 px-2 rounded-lg text-left hover:bg-white/5 transition-colors">
+          <span aria-hidden className="w-8 h-8 rounded-full bg-slate-700 text-white text-xs font-semibold flex items-center justify-center shrink-0">
             {inisial(profile?.full_name || user?.email)}
           </span>
           <span className="min-w-0">
             <span className="block text-sm font-medium text-white truncate">{profile?.full_name || user?.email || 'Pengguna'}</span>
-            <span className="block text-xs text-slate-400 truncate">{labelPeran}</span>
+            <span className="block text-xs text-slate-400 truncate">{labelPeran}<span className="sr-only"> — buka profil &amp; langganan</span></span>
           </span>
-        </div>
-        <button onClick={() => navigate('/profile')}
-          className="w-full min-h-11 flex items-center gap-3 px-3 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors">
-          <UserCircle aria-hidden className="w-[18px] h-[18px]" /> Profil &amp; langganan
         </button>
-        <button onClick={() => void keluar()}
-          className="w-full min-h-11 flex items-center gap-3 px-3 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors">
-          <LogOut aria-hidden className="w-[18px] h-[18px]" /> Keluar
+        <button onClick={() => void keluar()} aria-label="Keluar" title="Keluar"
+          className="w-11 h-11 shrink-0 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white flex items-center justify-center transition-colors">
+          <LogOut aria-hidden className="w-[18px] h-[18px]" />
         </button>
       </div>
     </div>
@@ -281,7 +280,7 @@ export default function KontraktorShell({ children }: { children?: ReactNode }) 
             <button className="absolute inset-0 bg-slate-950/60" onClick={() => setLaci(false)} aria-label="Tutup menu" tabIndex={-1} />
             <aside data-shell-laci className="relative h-full w-[86%] max-w-xs bg-navy shadow-2xl flex flex-col">
               <button onClick={() => setLaci(false)} aria-label="Tutup menu"
-                className="absolute top-3 right-2 z-10 w-11 h-11 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center">
+                className="absolute top-1.5 right-1.5 z-10 w-11 h-11 rounded-lg text-slate-300 hover:bg-white/10 flex items-center justify-center">
                 <X aria-hidden className="w-5 h-5" />
               </button>
               {isiSidebar(cariLaci)}
@@ -392,7 +391,7 @@ function ItemMenu({ item, aktif, onBuka }: { item: MenuItem; aktif: boolean; onB
   const Ikon = item.icon
   return (
     <button onClick={onBuka} aria-current={aktif ? 'page' : undefined} data-shell-menu={item.key}
-      className={`w-full min-h-11 flex items-center gap-3 px-3 rounded-lg text-sm transition-colors text-left ${
+      className={`w-full min-h-10 py-1.5 flex items-center gap-3 px-3 rounded-lg text-sm transition-colors text-left ${
         aktif ? 'bg-primary text-primary-foreground font-medium' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
       <Ikon aria-hidden className="w-[18px] h-[18px] shrink-0" />
       <span className="flex-1 min-w-0 break-words">{item.label}</span>
