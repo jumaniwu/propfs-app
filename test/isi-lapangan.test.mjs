@@ -145,4 +145,18 @@ const LOGS = [
   assert(/pilihanBuku\(/.test(hal) && /bukuAwal\(/.test(hal), 'pemilih proyeknya terpasang')
 }
 
+// ── Menu absen tidak lagi kembar dengan Absensi Tukang ──
+{
+  const { readFileSync } = await import('node:fs')
+  const { MENU_ITEMS } = await import('../src/lib/kontraktorMenu.ts')
+  const hal = readFileSync(new URL('../src/pages/IsiLapanganPage.tsx', import.meta.url), 'utf8')
+  const isi = MENU_ITEMS.find(m => m.key === 'isi_lapangan')
+  assert(isi.label === 'Isi Laporan Harian' && /absen/.test(isi.alias), 'nama menu baru; pencarian "absen" tetap menemukannya')
+  assert(isi.path === '/kontraktor/isi-lapangan', 'alamat halaman tidak berubah')
+  assert(/useState<Tab>\('laporan'\)/.test(hal), 'laporan harian dibuka lebih dulu')
+  assert(/tab === 'absen' && adaAbsensiTukang && !pakaiFormLama/.test(hal) && /navigate\('\/kontraktor\/absensi-tukang'\)/.test(hal),
+    'tab Absensi mengarahkan ke Absensi Tukang bila sudah terpasang')
+  assert(/setPakaiFormLama\(true\)/.test(hal) && /<FormAbsensi key=/.test(hal), 'formulir absensi lama tetap bisa dipakai')
+}
+
 console.log(`isi-lapangan: ${ok} assert lulus`)

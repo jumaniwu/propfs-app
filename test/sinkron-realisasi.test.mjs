@@ -13,7 +13,7 @@
 // ============================================================
 import {
   doUntukEntri, statusEntri, catatanBayar, penerimaanBelumTercatat,
-  barisDariSuratJalan, ringkasUsul, barisDariPoKantor, poKantorBelumTercatat,
+  barisDariSuratJalan, ringkasUsul, barisDariPoKantor, poKantorBelumTercatat, poBelumJadiBiaya,
 } from '../src/lib/sinkronRealisasi.ts'
 
 let ok = 0
@@ -240,6 +240,28 @@ assert(ringkasUsul([]) === '', 'tanpa usul, tanpa kalimat')
 
   assert(poKantorBelumTercatat(null, null, null, null).length === 0, 'masukan null aman')
   assert(poKantorBelumTercatat([DO_KANTOR], [], [], []).length === 0, 'tanpa PO-nya tidak diusulkan')
+}
+
+// ── Hutang PO: sudah dibayar tetapi belum menjadi biaya ──
+{
+  const POL = { id: 'po-3', nomor: 'PO/009', vendor_nama: 'X', tanggal: '2026-08-04', total: 500_000, items: [] }
+  const bayarL = [...BAYAR_SEBAGIAN, { id: 'b3', po_id: 'po-3', jumlah: 500_000 }]
+  const m = poBelumJadiBiaya([PO, PO2, POL], [DO], [], bayarL)
+  assert(m.get('po-1')?.alasan === 'nota_belum_dicatat' && m.get('po-1').suratJalan === 1 && m.get('po-1').nilai === 5_053_000,
+    'DP sudah keluar, barang datang, belum dicatat → ditandai beserta nilainya')
+  assert(!m.has('po-2'), 'belum dibayar & belum datang: bukan urusan tanda ini')
+  assert(m.get('po-3')?.alasan === 'barang_belum_diterima', 'lunas tetapi penerimaan belum dicatat → ditandai')
+  // Sudah dicatat (tautan surat jalan ATAU nomor nota, di proyek mana pun) → tidak ditandai.
+  const tercatat = [{ id: 'e1', tipe: 'material', tanggal: '2026-08-06', doId: 'do-1', jumlah: 5_053_000, keterangan: '', kategori: 'bangunan', status: '' }]
+  assert(!poBelumJadiBiaya([PO], [DO], tercatat, BAYAR_LUNAS).has('po-1'), 'tertaut surat jalan: sudah jadi biaya')
+  const notaManual = [{ id: 'e2', tipe: 'material', tanggal: '2026-08-06', nomorNota: '00104/cr/gbs/08/2026', jumlah: 1, keterangan: '', kategori: 'bangunan', status: '' }]
+  assert(!poBelumJadiBiaya([PO], [DO], notaManual, BAYAR_LUNAS).has('po-1'), 'nota diketik manual dengan nomor sama: sudah jadi biaya')
+  assert(!poBelumJadiBiaya([PO], [DO], [], []).has('po-1'), 'belum dibayar sama sekali: tidak ditandai (panel Realisasi yang menawarkannya)')
+  assert(poBelumJadiBiaya(null, null, null, null).size === 0, 'tanpa data aman')
+  const { readFileSync } = await import('node:fs')
+  const tab = readFileSync(new URL('../src/components/cost/TabAkuntan.tsx', import.meta.url), 'utf8')
+  assert(/entriSemua=\{entriSemua\}/.test(tab) && /\[\.\.\.semuaRealisasi\(\), \.\.\.biayaUmumEntries\]/.test(tab),
+    'Hutang PO memeriksa biaya SEMUA proyek, bukan hanya lingkup yang dipilih')
 }
 
 console.log(`sinkron-realisasi: ${ok} assert lulus`)

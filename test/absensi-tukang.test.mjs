@@ -12,7 +12,7 @@ import {
   bacaTukang, bacaCatatan, tukangAktif, kunciOrang, hariSebelum, proyekTerakhir, isianAwal,
   sudahTercatat, salinHariSebelumnya, tambahProyekKedua, susunKiriman, ringkasIsian,
   keadaanDiProyek, pilihDiProyek, lepasDariProyek, mandorHariIni, salinKemarinDiProyek,
-  kalimatRingkas, rekapPeriode, rentangPeriode, geserPeriode, calonGanda,
+  kalimatRingkas, rekapPeriode, rentangPeriode, geserPeriode, calonGanda, gandaDiProyek, rentangPeriksaGanda,
 } from '../src/lib/absensiTukang.ts'
 
 let ok = 0
@@ -313,6 +313,48 @@ const c = (o) => ({ laporan_id: 'r', sumber: 'absensi_harian', pelapor: 'Budi', 
   assert(/Jalankan dulu migration_pekerja_lapangan\.sql/.test(kode), 'prasyarat diperiksa dengan pesan yang jelas')
   assert(/and r\.kegiatan = '\["Absensi harian"\]'::jsonb/.test(kode) && /and r\.photos = '\[\]'::jsonb/.test(kode),
     'yang dibuang hanya baris kosong berbentuk persis buatan sistem')
+}
+
+// ── Ganda lintas proyek dilihat dari satu proyek (rekap Laporan Lapangan) ──
+{
+  const cat = [
+    // Yono dicatat sehari penuh oleh dua mandor di dua proyek, dua hari.
+    c({ tanggal: '2026-11-16', log_id: 'ruko', pekerja: 'yono', nama: 'Yono', status: 'hadir', sumber: 'laporan' }),
+    c({ tanggal: '2026-11-16', log_id: 'noble', pekerja: 'yono', nama: 'Pak Yono', status: 'hadir', sumber: 'laporan' }),
+    c({ tanggal: '2026-11-17', log_id: 'ruko', pekerja: 'yono', nama: 'Yono', status: 'hadir', sumber: 'laporan' }),
+    c({ tanggal: '2026-11-17', log_id: 'noble', pekerja: 'yono', nama: 'Yono', status: 'setengah', sumber: 'laporan' }),
+    // Hari biasa: hanya di Ruko → bukan ganda.
+    c({ tanggal: '2026-11-18', log_id: 'ruko', pekerja: 'yono', nama: 'Yono', status: 'hadir', sumber: 'laporan' }),
+    // ½ + ½ yang sah → bukan ganda.
+    c({ tanggal: '2026-11-16', log_id: 'ruko', pekerja: 'mario', nama: 'Mario', status: 'setengah' }),
+    c({ tanggal: '2026-11-16', log_id: 'noble', pekerja: 'mario', nama: 'Mario', status: 'setengah' }),
+    // Borongan ganda: selisih upah null, bukan nol.
+    c({ tanggal: '2026-11-16', log_id: 'ruko', pekerja: 'adi', nama: 'Adi', status: 'hadir', sumber: 'laporan' }),
+    c({ tanggal: '2026-11-16', log_id: 'noble', pekerja: 'adi', nama: 'Adi', status: 'hadir', sumber: 'laporan' }),
+  ]
+  const g = gandaDiProyek(cat, T, 'ruko', '2026-11-16', '2026-11-22')
+  const yono = g.find(x => x.kunci === 'p:yono')
+  assert(g.length === 2 && !g.some(x => x.kunci === 'p:mario'), 'setengah + setengah yang sah tidak ditandai ganda')
+  assert(yono.hari.map(h => h.tanggal).join() === '2026-11-16,2026-11-17' && yono.hari[0].proyekLain.join() === 'Noble Cove',
+    'hari ganda & proyek lainnya tercantum; hari biasa tidak')
+  assert(yono.hokTercatat === 2, 'di Ruko tercatat 2 hari pada hari-hari ganda')
+  assert(Math.abs(yono.hokDihitung - (0.5 + 1 / 1.5)) < 1e-9, 'aturan lintas proyek: 1 hari dibagi rata (½ dan ⅔)')
+  assert(yono.selisihUpah === Math.round((2 - (0.5 + 1 / 1.5)) * 150000), 'selisih upah = kelebihan bayar bila dari rekap proyek ini saja')
+  assert(g.find(x => x.kunci === 'p:adi').selisihUpah === null, 'borongan: selisih upah null, bukan nol')
+  // Dari sisi proyek lain, angkanya simetris dan tidak ada yang hilang.
+  const n = gandaDiProyek(cat, T, 'noble', '2026-11-16', '2026-11-22').find(x => x.kunci === 'p:yono')
+  assert(Math.abs(yono.hokDihitung + n.hokDihitung - 2) < 1e-9, 'jumlah kedua proyek = 2 hari, bukan 3,5')
+  assert(gandaDiProyek(cat, T, 'gudang', '2026-11-16', '2026-11-22').length === 0, 'proyek tanpa catatan: tidak ada peringatan')
+  assert(gandaDiProyek(null, null, 'ruko', '2026-11-16', '2026-11-22').length === 0, 'tanpa data aman')
+  assert(gandaDiProyek(cat, T, 'ruko', '2026-11-20', '2026-11-22').length === 0, 'di luar periode tidak dihitung')
+  const rg = rentangPeriksaGanda(['2026-12-20', '2026-01-02', '', 'x', '2026-11-30T08:00:00'])
+  assert(rg.sampai === '2026-12-20' && rg.dari === '2026-09-19', 'rentang: 92 hari sebelum absensi terbaru')
+  assert(rentangPeriksaGanda(['2026-12-10', '2026-12-20']).dari === '2026-12-10', 'buku baru: mulai dari absensi pertamanya')
+  assert(rentangPeriksaGanda([]) === null && rentangPeriksaGanda(['']) === null, 'tanpa tanggal: tidak memeriksa')
+  // Panel per proyek memakai fungsi ini, bukan menghitung sendiri, dan tidak menulis apa pun.
+  const panel = baca('src/components/cost/PeringatanGandaProyek.tsx')
+  assert(/gandaDiProyek\(/.test(panel) && !/simpan\(|ubahTukang|gabung\(/.test(panel), 'peringatan hanya membaca')
+  assert(/<PeringatanGandaProyek logId=\{logId\}/.test(baca('src/components/cost/PanelRekapAbsensi.tsx')), 'rekap per proyek memasang peringatan')
 }
 
 console.log(`absensi-tukang: ${ok} pemeriksaan lolos`)

@@ -17,7 +17,7 @@
 // ============================================================
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, RefreshCw, CheckCircle2, Users, ClipboardList } from 'lucide-react'
+import { Loader2, RefreshCw, CheckCircle2, Users, ClipboardList, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import KontraktorHeader from '@/components/cost/KontraktorHeader'
 import { fieldApi, type FieldLog, type FieldHeader } from '@/lib/fieldReports'
@@ -30,6 +30,7 @@ import {
   pilihanBuku, bukuAwal, ingatBuku, namaPengisi, siapIsi, bukuTerpilih, cocokProyek,
 } from '@/lib/isiLapangan'
 import { FormAbsensi, FormLaporan } from './LaporHarianPage'
+import { absensiTukangApi } from '@/lib/absensiTukangApi'
 
 type Tab = 'absen' | 'laporan'
 
@@ -43,7 +44,20 @@ export default function IsiLapanganPage() {
   const [memuat, setMemuat] = useState(true)
   const [galat, setGalat] = useState('')
   const [bukuId, setBukuId] = useState('')
-  const [tab, setTab] = useState<Tab>('absen')
+  // Laporan harian lebih dulu: absen tukang kini punya layarnya sendiri.
+  const [tab, setTab] = useState<Tab>('laporan')
+  // Absensi Tukang terpasang (migration_tukang_tunggal.sql sudah dijalankan)?
+  // Bila ya, tab Absensi mengarahkan ke sana; formulir lama tetap bisa dibuka.
+  // Bila belum, formulir lama tampil seperti sebelumnya.
+  const [adaAbsensiTukang, setAdaAbsensiTukang] = useState(false)
+  const [pakaiFormLama, setPakaiFormLama] = useState(false)
+  useEffect(() => {
+    let batal = false
+    absensiTukangApi().listTukang()
+      .then(() => { if (!batal) setAdaAbsensiTukang(true) })
+      .catch(() => { if (!batal) setAdaAbsensiTukang(false) })
+    return () => { batal = true }
+  }, [])
 
   const [header, setHeader] = useState<FieldHeader | null>(null)
   const [pekerja, setPekerja] = useState<PekerjaLapangan[]>([])
@@ -120,7 +134,7 @@ export default function IsiLapanganPage() {
 
   return (
     <div className="min-h-screen bg-slate-100 pb-24">
-      <KontraktorHeader judul="Isi Laporan Lapangan" kembaliKe="/kontraktor" lebarMaks="max-w-lg"
+      <KontraktorHeader judul="Isi Laporan Harian" kembaliKe="/kontraktor" lebarMaks="max-w-lg"
         subjudul="Langsung dari dalam aplikasi — tidak perlu buka link di luar" />
 
       <div className="max-w-lg mx-auto p-3 space-y-3">
@@ -180,7 +194,7 @@ export default function IsiLapanganPage() {
         {izin.boleh && (
           <div className="bg-white rounded-2xl border border-border overflow-hidden">
             <div className="grid grid-cols-2 border-b border-border">
-              {([['absen', 'Absensi', Users], ['laporan', 'Laporan Harian', ClipboardList]] as const)
+              {([['laporan', 'Laporan Harian', ClipboardList], ['absen', 'Absensi', Users]] as const)
                 .map(([key, label, Ikon]) => (
                   <button key={key} onClick={() => { setTab(key); setSelesai('') }}
                     className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-bold transition-colors ${
@@ -218,6 +232,25 @@ export default function IsiLapanganPage() {
                   </Button>
                   <Button onClick={() => navigate('/kontraktor')}>Selesai</Button>
                 </div>
+              </div>
+            ) : tab === 'absen' && adaAbsensiTukang && !pakaiFormLama ? (
+              <div data-arah-absensi-tukang className="p-5 space-y-3 text-center">
+                <div className="mx-auto w-12 h-12 rounded-full bg-orange-50 text-orange-700 flex items-center justify-center">
+                  <Users aria-hidden className="w-6 h-6" />
+                </div>
+                <p className="font-bold text-navy">Absen tukang sekarang di Absensi Tukang</p>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Satu daftar tukang untuk semua proyek — tidak perlu mendaftarkan ulang orang
+                  yang pindah proyek, dan tidak ada yang terhitung dua kali. Catatannya tetap masuk
+                  ke laporan harian proyek ini.
+                </p>
+                <Button className="w-full min-h-11 gap-1.5" onClick={() => navigate('/kontraktor/absensi-tukang')}>
+                  Buka Absensi Tukang <ArrowRight aria-hidden className="w-4 h-4" />
+                </Button>
+                <button type="button" onClick={() => setPakaiFormLama(true)}
+                  className="min-h-11 text-xs font-semibold text-muted-foreground underline underline-offset-2">
+                  Tetap isi absensi di sini (formulir lama)
+                </button>
               </div>
             ) : tab === 'absen' ? (
               <FormAbsensi key={`a-${buku?.token}`} token={buku!.token} header={header}

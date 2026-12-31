@@ -105,9 +105,12 @@ export const MENU_ITEMS: MenuItem[] = [
   // memaksa mereka keluar ke peramban berarti tombol kembali membawa mereka ke
   // halaman yang tidak menyegarkan dirinya — yang baru diisi tidak terlihat,
   // lalu diisi lagi.
-  { key: 'isi_lapangan', label: 'Isi Absensi & Laporan', icon: ClipboardCheck, kategori: 'lapangan',
+  // Dulu bernama "Isi Absensi & Laporan" — terlalu mirip "Absensi Tukang" di
+  // bawahnya. Absen tukang kini diarahkan ke Absensi Tukang; formulir lamanya
+  // tetap ada di halaman ini untuk yang masih membutuhkannya.
+  { key: 'isi_lapangan', label: 'Isi Laporan Harian', icon: ClipboardCheck, kategori: 'lapangan',
     path: '/kontraktor/isi-lapangan', tone: TONE.emerald,
-    alias: 'absen tukang isi laporan harian langsung tanpa link pengawas mandor' },
+    alias: 'absen absensi tukang isi laporan harian langsung tanpa link pengawas mandor foto progres kegiatan' },
   // Satu daftar tukang untuk seluruh perusahaan; tiap hari cukup memilih di
   // proyek mana masing-masing bekerja. Catatannya tetap masuk ke laporan
   // harian proyek itu — rekap per proyek membaca data yang sama.

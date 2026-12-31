@@ -80,7 +80,11 @@ export default function AbsensiTukangPage() {
   const profile = useAuthStore(s => s.profile)
   const user = useAuthStore(s => s.user)
 
-  const [tab, setTab] = useState<Tab>('absen')
+  // Tab awal boleh diminta lewat ?tab= — mis. tautan dari rekap per proyek.
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    return t === 'rekap' || t === 'tukang' ? t : 'absen'
+  })
   const [tukang, setTukang] = useState<Tukang[]>([])
   const [proyek, setProyek] = useState<ProyekAbsen[]>([])
   const [memuat, setMemuat] = useState(true)

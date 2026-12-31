@@ -637,6 +637,79 @@ export function rekapPeriode(
   }
 }
 
+// ── Ganda lintas proyek, dilihat dari SATU proyek ──────────────────────────
+
+export interface GandaDiProyek {
+  kunci: string
+  nama: string
+  upahHarian: number
+  jenis: JenisUpah
+  hari: Array<{ tanggal: string; proyekLain: string[]; hokTercatat: number; hokDihitung: number }>
+  /** HOK yang tercatat di proyek ini pada hari-hari ganda. */
+  hokTercatat: number
+  /** HOK proyek ini menurut aturan lintas proyek (satu hari dibagi rata). */
+  hokDihitung: number
+  /** Kelebihan upah bila dibayar dari rekap proyek ini saja; null untuk borongan. */
+  selisihUpah: number | null
+}
+
+/**
+ * Tukang yang di hari yang sama juga tercatat di proyek LAIN sampai melebihi
+ * satu hari kerja — dilihat dari satu buku laporan.
+ *
+ * Rekap per proyek hanya membaca bukunya sendiri, jadi tidak bisa tahu bahwa
+ * Yono yang dicatat sehari penuh di sini juga dicatat sehari penuh oleh mandor
+ * proyek lain. Rekap Absensi Tukang menghitung hari itu SATU hari dibagi rata;
+ * fungsi ini memakai aturan yang sama (rekapPeriode) lalu mengembalikan
+ * selisihnya untuk proyek ini, supaya rekap per proyek bisa memperingatkan
+ * sebelum upahnya dibayar dua kali. Tidak mengubah catatan apa pun.
+ */
+export function gandaDiProyek(
+  catatan: CatatanAbsen[] | null | undefined, tukang: Tukang[] | null | undefined,
+  logId: string, dari: string, sampai: string,
+): GandaDiProyek[] {
+  const r = rekapPeriode(catatan, tukang, dari, sampai)
+  const hasil: GandaDiProyek[] = []
+  for (const t of r.tukang) {
+    const hari: GandaDiProyek['hari'] = []
+    for (const h of t.hari) {
+      if (!h.ganda) continue
+      const sini = h.proyek.filter(p => p.log_id === logId)
+      if (!sini.length) continue
+      const lain = [...new Set(h.proyek.filter(p => p.log_id !== logId).map(p => p.nama))]
+      if (!lain.length) continue
+      hari.push({
+        tanggal: h.tanggal,
+        proyekLain: lain,
+        hokTercatat: sini.reduce((s, p) => s + hokStatus(p.status), 0),
+        hokDihitung: sini.reduce((s, p) => s + p.hok, 0),
+      })
+    }
+    if (!hari.length) continue
+    hari.sort((a, b) => a.tanggal.localeCompare(b.tanggal))
+    const hokTercatat = hari.reduce((s, h) => s + h.hokTercatat, 0)
+    const hokDihitung = hari.reduce((s, h) => s + h.hokDihitung, 0)
+    hasil.push({
+      kunci: t.kunci, nama: t.nama, upahHarian: t.upahHarian, jenis: t.jenis,
+      hari, hokTercatat, hokDihitung,
+      selisihUpah: t.jenis === 'borongan' ? null : Math.round((hokTercatat - hokDihitung) * t.upahHarian),
+    })
+  }
+  return hasil.sort((a, b) => (b.hokTercatat - b.hokDihitung) - (a.hokTercatat - a.hokDihitung)
+    || a.nama.localeCompare(b.nama, 'id-ID'))
+}
+
+/** Rentang yang diperiksa: 3 bulan terakhir dari absensi terbaru buku ini. */
+export function rentangPeriksaGanda(tanggal: string[]): { dari: string; sampai: string } | null {
+  const ada = tanggal.map(t => String(t ?? '').slice(0, 10)).filter(t => /^\d{4}-\d{2}-\d{2}$/.test(t)).sort()
+  if (!ada.length) return null
+  const sampai = ada[ada.length - 1]
+  const d = new Date(`${sampai}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 92)
+  const batas = d.toISOString().slice(0, 10)
+  return { dari: ada[0] > batas ? ada[0] : batas, sampai }
+}
+
 // ── Periode ─────────────────────────────────────────────────────────────────
 
 export type JenisPeriode = 'minggu' | 'bulan'

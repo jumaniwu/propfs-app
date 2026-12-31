@@ -333,3 +333,53 @@ export function ringkasUsul(usul: UsulDariPo[]): string {
   return `${usul.length} penerimaan barang (${barang} baris, `
     + `Rp ${Math.round(total).toLocaleString('id-ID')}) belum ada di buku pengeluaran.`
 }
+
+// ── PO yang sudah dibayar tetapi belum menjadi biaya ────────────────────────
+
+export type AlasanBelumBiaya = 'nota_belum_dicatat' | 'barang_belum_diterima'
+
+export interface PoBelumBiaya {
+  alasan: AlasanBelumBiaya
+  /** Nilai barang datang yang belum dicatat; 0 untuk barang_belum_diterima. */
+  nilai: number
+  suratJalan: number
+}
+
+/**
+ * PO yang uangnya sudah keluar (DP atau lunas) tetapi biayanya belum ada di
+ * buku pengeluaran proyek MANA PUN — jadi belum masuk Laba Rugi.
+ *
+ *   nota_belum_dicatat     — barangnya sudah datang (ada surat jalan), tetapi
+ *                            belum dicatat di Realisasi Biaya. Aturan
+ *                            "sudah tercatat" sama dengan panel "Sudah ada di
+ *                            Procurement": tautan surat jalan ATAU nomor nota.
+ *   barang_belum_diterima  — sudah LUNAS tetapi penerimaan barangnya belum
+ *                            dicatat, jadi biayanya belum bisa masuk.
+ *
+ * `entries` harus berisi biaya SEMUA proyek: PO disimpan satu kolam untuk
+ * seluruh workspace, dan notanya bisa saja dicatat di proyek mana pun.
+ * Hanya membaca.
+ */
+export function poBelumJadiBiaya(
+  pos: PurchaseOrder[] | null | undefined,
+  dos: DeliveryOrder[] | null | undefined,
+  entries: RealisasiEntry[] | null | undefined,
+  bayar: PoPayment[] | null | undefined,
+): Map<string, PoBelumBiaya> {
+  const hasil = new Map<string, PoBelumBiaya>()
+  for (const u of penerimaanBelumTercatat(dos, pos, entries, bayar)) {
+    if (u.status === 'belum') continue
+    const id = teks(u.po.id)
+    const ada = hasil.get(id) ?? { alasan: 'nota_belum_dicatat' as const, nilai: 0, suratJalan: 0 }
+    ada.nilai += u.total
+    ada.suratJalan += 1
+    hasil.set(id, ada)
+  }
+  const adaDo = new Set((dos ?? []).map(d => teks(d?.po_id)))
+  for (const po of pos ?? []) {
+    const id = teks(po?.id)
+    if (!id || hasil.has(id) || adaDo.has(id)) continue
+    if (statusBayar(po, bayar ?? []) === 'lunas') hasil.set(id, { alasan: 'barang_belum_diterima', nilai: 0, suratJalan: 0 })
+  }
+  return hasil
+}
