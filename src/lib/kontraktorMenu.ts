@@ -75,7 +75,9 @@ export const MENU_ITEMS: MenuItem[] = [
   // AI Architect dipindah ke sini dari menu produk terpisah: merancang layout
   // dan merendernya adalah pekerjaan kontraktor juga, bukan hanya milik studi
   // kelayakan. Halamannya tetap /siteplan supaya tautan lama tidak putus.
+  // Tampil-tidaknya diatur dari backend (Admin → Pengaturan → Fitur Tambahan).
   { key: 'arsitek', label: 'AI Architect', icon: Compass, kategori: 'proyek', path: '/siteplan', tone: TONE.violet, tag: 'BARU',
+    tambahan: 'ai_architect',
     alias: 'siteplan layout kavling render 3d visual desain arsitek denah tata letak' },
 
   // ── Keuangan ──────────────────────────────────────────────────────────────
@@ -130,8 +132,9 @@ export const MENU_ITEMS: MenuItem[] = [
   // Marcom berdiri di kategori Tim bersama Cari Leads: keduanya pekerjaan
   // memasarkan, bukan menghitung. Leads menampung yang sudah tertarik; Marcom
   // yang membuat mereka tertarik lebih dulu.
+  // Tampil-tidaknya diatur dari backend (Admin → Pengaturan → Fitur Tambahan).
   { key: 'marcom', label: 'Marcom', icon: Megaphone, kategori: 'tim', path: '/kontraktor/marcom',
-    tone: TONE.violet, tag: 'BARU',
+    tone: TONE.violet, tag: 'BARU', tambahan: 'marcom',
     alias: 'promosi konten sosmed instagram tiktok foto video caption logo kontak iklan marketing' },
 
   // ── Tim ───────────────────────────────────────────────────────────────────

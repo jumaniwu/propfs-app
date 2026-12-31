@@ -102,6 +102,44 @@ assert(modeFitur(undefined, 'fs_module') === MODE_BAWAAN, 'peta kosong pakai baw
 assert(saringTambahan([], {}, () => ({})).length === 0, 'daftar kosong aman')
 assert(saringTambahan(undefined, {}, () => ({})).length === 0, 'tanpa daftar aman')
 
+// ── AI Architect & AI Marcom: bisa disembunyikan dari backend ──────────────
+{
+  const { readFileSync } = await import('node:fs')
+  const { BAWAAN_FITUR } = await import('../src/lib/fiturTambahan.ts')
+  const { MENU_ITEMS } = await import('../src/lib/kontraktorMenu.ts')
+  const { saringMenuKontraktor } = await import('../src/lib/navKontraktor.ts')
+  const baca = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8')
+
+  // Sudah dipakai semua pelanggan sebelum ada sakelarnya → bawaan 'semua',
+  // supaya rilis ini sendiri tidak menyembunyikan apa pun.
+  assert(BAWAAN_FITUR.ai_architect === 'semua' && BAWAAN_FITUR.marcom === 'semua', 'bawaan AI Architect & Marcom: semua pengguna')
+  assert(modeFitur({}, 'ai_architect') === 'semua' && modeFitur(undefined, 'marcom') === 'semua', 'tanpa setelan tetap tampil')
+  assert(modeFitur({}, 'fs_module') === 'internal', 'bawaan FS tidak ikut berubah')
+  assert(modeFitur({ ai_architect: 'mati' }, 'ai_architect') === 'mati', 'setelan backend mengalahkan bawaan')
+
+  assert(MENU_ITEMS.find(m => m.key === 'arsitek')?.tambahan === 'ai_architect', 'menu AI Architect memakai sakelar ai_architect')
+  assert(MENU_ITEMS.find(m => m.key === 'marcom')?.tambahan === 'marcom', 'menu Marcom memakai sakelar marcom')
+
+  const s = { superadmin: false, isFeatureEnabled: () => true, role: 'pemilik' }
+  const kunci = peta => saringMenuKontraktor(MENU_ITEMS, { ...s, fiturTambahan: peta }).map(m => m.key)
+  assert(kunci({}).includes('arsitek') && kunci({}).includes('marcom'), 'belum diatur: keduanya tampil seperti sebelumnya')
+  const mati = kunci({ ai_architect: 'mati', marcom: 'mati' })
+  assert(!mati.includes('arsitek') && !mati.includes('marcom') && mati.includes('rab'), 'dimatikan: hilang dari menu, menu lain tetap')
+  const internal = { ai_architect: 'internal', marcom: 'internal' }
+  assert(!kunci(internal).includes('arsitek'), 'hanya superadmin: pelanggan tidak melihat')
+  assert(saringMenuKontraktor(MENU_ITEMS, { ...s, superadmin: true, fiturTambahan: internal }).some(m => m.key === 'marcom'), 'hanya superadmin: superadmin melihat')
+
+  // Alamat langsung ikut dijaga, bukan hanya menu.
+  const app = baca('src/App.tsx')
+  assert(/path="\/siteplan"[^\n]*<TambahanRoute kunci="ai_architect">/.test(app), 'rute /siteplan dijaga sakelar')
+  assert(/path="\/kontraktor\/marcom"[^\n]*<TambahanRoute kunci="marcom">/.test(app), 'rute Marcom dijaga sakelar')
+  assert(/fiturTerlihat\(modeFitur\(fiturTambahan, kunci\), \{ superadmin \}\)/.test(baca('src/components/auth/RouteGuards.tsx')), 'penjaga rute memakai aturan yang sama dengan menu')
+
+  // Sakelarnya ada di Admin → Pengaturan → Fitur Tambahan.
+  const admin = baca('src/pages/admin/AdminSettings.tsx')
+  assert(/key: 'ai_architect'/.test(admin) && /key: 'marcom'/.test(admin), 'sakelar tampil di halaman admin')
+}
+
 // ── Label ──────────────────────────────────────────────────────────────────
 assert(MODE_FITUR.length === 3, 'tiga mode')
 assert(MODE_FITUR.every(m => LABEL_MODE[m] && JELAS_MODE[m]), 'tiap mode punya label & penjelasan')

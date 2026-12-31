@@ -4,7 +4,7 @@ import { useFSStore } from './store/fsStore'
 import { useAuthStore } from './store/authStore'
 import { Toaster } from './components/ui/toaster'
 import { toast } from './hooks/use-toast'
-import { PrivateRoute, AuthRoute, OpenRoute, RuteAwal, AdminRoute, FeatureRoute } from './components/auth/RouteGuards'
+import { PrivateRoute, AuthRoute, OpenRoute, RuteAwal, AdminRoute, FeatureRoute, TambahanRoute } from './components/auth/RouteGuards'
 import { supabase } from './lib/supabase'
 import { Button } from './components/ui/button'
 import BottomNav from './components/layout/BottomNav'
@@ -191,7 +191,7 @@ export default function App() {
           <Route path="/report/:id" element={<PrivateRoute><ReportPage /></PrivateRoute>} />
           <Route path="/pricing"    element={<PrivateRoute><PricingPage /></PrivateRoute>} />
           <Route path="/profile"    element={<PrivateRoute><ProfilePage /></PrivateRoute>} />
-          <Route path="/siteplan"   element={<PrivateRoute><SiteplanPage /></PrivateRoute>} />
+          <Route path="/siteplan"   element={<PrivateRoute><TambahanRoute kunci="ai_architect"><SiteplanPage /></TambahanRoute></PrivateRoute>} />
           <Route path="/payment/:id" element={<PrivateRoute><PaymentPage /></PrivateRoute>} />
           
           {/* Cost Control Module — blocked for free plan */}
@@ -214,7 +214,7 @@ export default function App() {
             <Route path="/kontraktor/tim-chat" element={<FeatureRoute feature="cost_control"><ChatTimPage /></FeatureRoute>} />
             <Route path="/kontraktor/leads" element={<FeatureRoute feature="cost_control"><LeadsPage /></FeatureRoute>} />
             {/* Marcom: foto proyek → materi promosi media sosial */}
-            <Route path="/kontraktor/marcom" element={<FeatureRoute feature="cost_control"><MarcomPage /></FeatureRoute>} />
+            <Route path="/kontraktor/marcom" element={<FeatureRoute feature="cost_control"><TambahanRoute kunci="marcom"><MarcomPage /></TambahanRoute></FeatureRoute>} />
             <Route path="/kontraktor/gambar" element={<FeatureRoute feature="cost_control"><GambarKerjaPage /></FeatureRoute>} />
             <Route path="/cost-control" element={<FeatureRoute feature="cost_control"><CostDashboard /></FeatureRoute>} />
           </Route>
