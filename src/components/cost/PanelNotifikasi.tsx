@@ -168,11 +168,11 @@ export default function PanelNotifikasi() {
   return (
     <>
       <button onClick={() => setBuka(true)}
-        className="w-9 h-9 rounded-full hover:bg-white/10 flex items-center justify-center relative"
+        className="w-11 h-11 rounded-lg hover:bg-slate-100 flex items-center justify-center relative"
         title={labelLonceng(baru.length)} aria-label={labelLonceng(baru.length)}>
-        <Bell className="w-[18px] h-[18px]" />
+        <Bell aria-hidden className="w-5 h-5" />
         {baru.length > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-gold text-navy text-[10px] font-black flex items-center justify-center">
+          <span aria-hidden className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-xs font-semibold flex items-center justify-center">
             {lencana(baru.length)}
           </span>
         )}

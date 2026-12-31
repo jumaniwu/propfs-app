@@ -17,8 +17,9 @@
 // ============================================================
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, HardHat, Loader2, RefreshCw, CheckCircle2, Users, ClipboardList } from 'lucide-react'
+import { Loader2, RefreshCw, CheckCircle2, Users, ClipboardList } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import KontraktorHeader from '@/components/cost/KontraktorHeader'
 import { fieldApi, type FieldLog, type FieldHeader } from '@/lib/fieldReports'
 import { teamApi, sesiTim, getWorkspaceOwner } from '@/lib/teamApi'
 import { diagnosaBuku, type KeadaanAkses } from '@/lib/diagnosaAkses'
@@ -119,20 +120,8 @@ export default function IsiLapanganPage() {
 
   return (
     <div className="min-h-screen bg-slate-100 pb-24">
-      <div className="bg-navy text-white px-4 py-4">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-white/80 text-xs mb-2">
-          <ArrowLeft className="w-3.5 h-3.5" /> Kembali
-        </button>
-        <div className="flex items-center gap-2">
-          <HardHat className="w-5 h-5 shrink-0" />
-          <div className="min-w-0">
-            <p className="font-bold text-sm">Isi Laporan Lapangan</p>
-            <p className="text-white/70 text-[11px]">
-              Langsung dari dalam aplikasi — tidak perlu buka link di luar
-            </p>
-          </div>
-        </div>
-      </div>
+      <KontraktorHeader judul="Isi Laporan Lapangan" kembaliKe="/kontraktor" lebarMaks="max-w-lg"
+        subjudul="Langsung dari dalam aplikasi — tidak perlu buka link di luar" />
 
       <div className="max-w-lg mx-auto p-3 space-y-3">
         {/* Pemilih proyek. Inti permintaannya: satu layar, pilih proyeknya,

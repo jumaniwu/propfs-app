@@ -12,13 +12,13 @@
 // kalender progres yang sudah ada membaca data yang sama.
 // ============================================================
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, Users, CalendarDays, BarChart3, UserCog, Loader2, RefreshCw, ChevronLeft,
+  Users, CalendarDays, BarChart3, UserCog, Loader2, RefreshCw, ChevronLeft,
   ChevronRight, Copy, CheckCheck, Plus, X, Search, AlertTriangle, CheckCircle2, FileSpreadsheet,
   Pencil, Merge, ChevronDown, Check, Building2, UserCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import KontraktorHeader from '@/components/cost/KontraktorHeader'
 import { useAuthStore } from '@/store/authStore'
 import { teamApi, roleSaatIni, getWorkspaceOwner, type Workspace } from '@/lib/teamApi'
 import { can } from '@/lib/teamRoles'
@@ -77,7 +77,6 @@ function labelPeriode(jenis: JenisPeriode, dari: string, sampai: string): string
 }
 
 export default function AbsensiTukangPage() {
-  const navigate = useNavigate()
   const profile = useAuthStore(s => s.profile)
   const user = useAuthStore(s => s.user)
 
@@ -118,18 +117,8 @@ export default function AbsensiTukangPage() {
 
   return (
     <div className="fokus-jelas min-h-screen bg-slate-100 pb-6">
-      <div className="bg-navy text-white px-4 py-4">
-        <button onClick={() => navigate(-1)} className="min-h-11 -my-2 flex items-center gap-1.5 text-white/80 text-xs mb-0 focus-visible:outline-white">
-          <ArrowLeft aria-hidden className="w-3.5 h-3.5" /> Kembali
-        </button>
-        <div className="flex items-center gap-2">
-          <Users aria-hidden className="w-5 h-5 shrink-0" />
-          <div className="min-w-0">
-            <p className="font-bold text-sm">Absensi Tukang</p>
-            <p className="text-white/70 text-xs">Satu daftar tukang untuk semua proyek — pilih lokasi kerjanya tiap hari</p>
-          </div>
-        </div>
-      </div>
+      <KontraktorHeader judul="Absensi Tukang" kembaliKe="/kontraktor" lebarMaks="max-w-lg"
+        subjudul="Satu daftar tukang untuk semua proyek — pilih lokasi kerjanya tiap hari" />
 
       <div className="max-w-lg mx-auto p-3 space-y-3">
         <div role="tablist" aria-label="Bagian absensi tukang" className="bg-white rounded-2xl border border-border grid grid-cols-3 overflow-hidden">

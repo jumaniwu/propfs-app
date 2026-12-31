@@ -34,7 +34,7 @@ interface Props {
   onPilih?: (id: string) => void
 }
 
-export default function PilihProyek({ terang = true, izinkanSemua, nilai, onPilih }: Props) {
+export default function PilihProyek({ terang = false, izinkanSemua, nilai, onPilih }: Props) {
   const projectInfo = useCostStore(s => s.projectInfo)
   const savedProjects = useCostStore(s => s.savedProjects)
   const loadProject = useCostStore(s => s.loadProject)
@@ -74,11 +74,11 @@ export default function PilihProyek({ terang = true, izinkanSemua, nilai, onPili
   }
 
   return (
-    <span className={`relative inline-flex items-center gap-1 rounded-lg pl-1.5 pr-6 py-0.5 max-w-full
-      ${terang ? 'bg-white/10 hover:bg-white/20' : 'bg-black/5 hover:bg-black/10'} transition-colors`}>
-      <Building2 className="h-3 w-3 shrink-0" />
+    <span className={`relative inline-flex items-center gap-1.5 rounded-lg pl-2.5 pr-7 min-h-11 max-w-full font-medium
+      ${terang ? 'bg-white/10 hover:bg-white/20' : 'bg-white border border-border text-navy hover:border-slate-400'} transition-colors`}>
+      <Building2 aria-hidden className="h-4 w-4 shrink-0" />
       <span className="truncate">{label}</span>
-      <ChevronDown className="h-3 w-3 absolute right-1.5 pointer-events-none" />
+      <ChevronDown aria-hidden className="h-4 w-4 absolute right-2 pointer-events-none" />
       {/* <select> asli dipakai supaya daftar panjang memakai pemilih bawaan HP
           yang sudah bisa digulir — bukan menu buatan sendiri yang selalu kalah
           nyaman di layar kecil. */}

@@ -5,6 +5,7 @@ import {
   Building2, X, Menu, Scale, FileSignature, HardHat
 } from 'lucide-react'
 import { useCostStore } from '@/store/costStore'
+import { useShellKontraktor } from '@/components/kontraktor/konteksShell'
 import { useAuthStore } from '@/store/authStore'
 
 import { AppFeature } from '@/lib/supabase'
@@ -54,6 +55,10 @@ export default function WorkspaceSidebar({
   const { projectInfo } = useCostStore()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpenInternal, setMobileOpenInternal] = useState(false)
+  // Di dalam kerangka sistem kontraktor, layar lebar sudah punya sidebar
+  // dengan menu yang sama (lib/kontraktorMenu.ts) — dua sidebar berdampingan
+  // hanya memakan lebar tabel. Tablet & HP tetap memakai yang ini.
+  const { dalamShell } = useShellKontraktor()
 
   const dikendalikanLuar = mobileOpenLuar !== undefined
   const mobileOpen = dikendalikanLuar ? mobileOpenLuar : mobileOpenInternal
@@ -76,7 +81,7 @@ export default function WorkspaceSidebar({
       {/* ══ DESKTOP SIDEBAR ══════════════════════════════════════════════ */}
       <aside
         className={`
-          hidden md:flex flex-col shrink-0 bg-white border-r border-border
+          hidden md:flex ${dalamShell ? 'lg:hidden' : ''} flex-col shrink-0 bg-white border-r border-border
           transition-all duration-300 ease-in-out
           ${collapsed ? 'w-[64px]' : 'w-[240px]'}
         `}

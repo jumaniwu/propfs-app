@@ -24,6 +24,63 @@
     --input: 210 20% 88%;
     --ring: 39 50% 55%;
     --radius: 0.5rem;
+
+    /* Warna merek & font (dipakai tailwind.config.js). Nilainya SAMA PERSIS
+       dengan heksa lama: navy #0D1B2A, steel #1B3A5C, gold #C9A84C,
+       gold-lt #FAF0D0, cream #F5F0E8. Hanya .tema-kontraktor yang menimpanya. */
+    --c-navy: 13 27 42;
+    --c-steel: 27 58 92;
+    --c-gold: 201 168 76;
+    --c-gold-lt: 250 240 208;
+    --c-cream: 245 240 232;
+    --font-serif: 'Playfair Display';
+    --font-sans: 'DM Sans';
+    --font-mono: 'DM Mono';
+  }
+
+  /* ── Tema sistem kontraktor — keluarga "One" (PropFS One, PMS One) ──────────
+     design-system/kontraktor/MASTER.md: App Shell, Minimalism & Swiss,
+     abu industri + oranye keselamatan, Fira Sans + Fira Code. Hanya berlaku di
+     dalam <KontraktorShell>; halaman lain tetap memakai nilai :root di atas. */
+  .tema-kontraktor {
+    --c-navy: 15 23 42;          /* slate-900 — teks tegas, sidebar */
+    --c-steel: 51 65 85;         /* slate-700 */
+    --c-gold: 249 115 22;        /* orange-500 — isian aksen dengan teks gelap (5.6:1) */
+    --c-gold-lt: 255 237 213;    /* orange-100 */
+    --c-cream: 248 250 252;      /* slate-50 */
+    --font-serif: 'Fira Sans';
+    --font-sans: 'Fira Sans';
+    --font-mono: 'Fira Code';
+
+    --background: 210 40% 98%;   /* slate-50 */
+    --foreground: 217 33% 17%;   /* slate-800 */
+    --card: 0 0% 100%;
+    --card-foreground: 217 33% 17%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 217 33% 17%;
+    --primary: 17 88% 40%;       /* orange-700 #C2410C — putih di atasnya 5.18:1 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 25% 27%;    /* slate-700 */
+    --secondary-foreground: 0 0% 100%;
+    --muted: 210 40% 96%;        /* slate-100 */
+    --muted-foreground: 215 19% 35%; /* slate-600 — 7.6:1 di putih */
+    --accent: 33 100% 96%;       /* orange-50 */
+    --accent-foreground: 15 75% 28%; /* orange-900 */
+    --border: 214 32% 91%;       /* slate-200 */
+    --input: 213 27% 84%;        /* slate-300 */
+    --ring: 17 88% 40%;
+    --radius: 0.625rem;
+
+    font-family: 'Fira Sans', system-ui, sans-serif;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  /* Teks beraksen di latar terang: oranye tua (5.18:1). Isian & garis tetap
+     memakai --c-gold yang lebih terang (teks gelap di atasnya 5.6:1). */
+  .tema-kontraktor .text-gold,
+  .tema-kontraktor .hover\:text-gold:hover {
+    color: rgb(194 65 12);
   }
 
   .dark {
